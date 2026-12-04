@@ -1,4 +1,3 @@
-import React from 'react'
 
 // Export the background from Figma (node 1:830) into src/assets/baked/ as
 // baked-bg.jpg (or .png / .webp). Until then a placeholder background is shown.

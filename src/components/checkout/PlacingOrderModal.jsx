@@ -1,11 +1,12 @@
-import React, { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import Modal from '../modals/Modal'
 import { InfoCard, OrderItemsCard, StatusGlow, StatusHero } from './OrderParts'
 import { PLACE_ORDER_DELAY } from '../../data/orders'
 
 // Figma node 1:8477 — counts down before the order is sent so it can still be
-// changed; closing the modal (or the button) cancels.
-const PlacingOrderModal = ({ addressTitle, address, paymentLabel, lines, total, onConfirm, onCancel }) => {
+// changed; closing the modal (or the button) cancels. Once sent, it waits for
+// the server's answer.
+const PlacingOrderModal = ({ addressTitle, address, paymentLabel, quote, sending, onConfirm, onCancel }) => {
   const [secondsLeft, setSecondsLeft] = useState(PLACE_ORDER_DELAY)
   const onConfirmRef = useRef(onConfirm)
 
@@ -28,7 +29,7 @@ const PlacingOrderModal = ({ addressTitle, address, paymentLabel, lines, total, 
         <StatusGlow />
         <StatusHero
           art="placing-order"
-          title="Placing order..."
+          title={sending ? 'Sending to the bakery…' : 'Placing order...'}
           text="Make sure everything looks right"
           artClassName="status-art--float"
         />
@@ -47,12 +48,12 @@ const PlacingOrderModal = ({ addressTitle, address, paymentLabel, lines, total, 
       <div className="order-sheet-body">
         <InfoCard title={addressTitle}>{address}</InfoCard>
         <InfoCard title="Payment method">{paymentLabel}</InfoCard>
-        <OrderItemsCard lines={lines} total={total} />
+        <OrderItemsCard order={quote} />
       </div>
 
       <div className="order-sheet-footer">
-        <button type="button" className="modal-btn modal-btn-soft" onClick={onCancel}>
-          I would like to change ({secondsLeft})
+        <button type="button" className="modal-btn modal-btn-soft" onClick={onCancel} disabled={sending}>
+          {sending ? 'Placing your order…' : `I would like to change (${secondsLeft})`}
         </button>
       </div>
     </Modal>

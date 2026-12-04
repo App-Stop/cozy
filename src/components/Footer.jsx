@@ -1,7 +1,10 @@
-import React, { useState } from 'react'
+import { useState } from 'react'
 import { Mail } from 'lucide-react'
 import { FaFacebookF, FaInstagram, FaTwitter } from 'react-icons/fa'
 import logo from '../assets/navbar/logo.svg'
+import { useConfig } from '../context/config'
+import { useMenu } from '../context/menu'
+import { useFulfilment } from '../context/location'
 
 // Replace the `#` hrefs with real pages and profiles.
 const SOCIAL_LINKS = [
@@ -10,46 +13,53 @@ const SOCIAL_LINKS = [
   { name: 'twitter', label: 'Twitter', Icon: FaTwitter, href: '#' },
 ]
 
-const NAV_COLUMNS = [
-  {
-    title: 'About',
-    links: [
-      { label: 'Our story', href: '#' },
-      { label: 'Bakery', href: '#' },
-      { label: 'Careers', href: '#' },
-    ],
-  },
-  {
-    title: 'Menu',
-    links: [
-      { label: 'Croissants', href: '#menu' },
-      { label: 'Cakes', href: '#menu' },
-      { label: 'Coffee', href: '#menu' },
-    ],
-  },
-  {
-    title: 'Locations',
-    links: [
-      { label: 'Find a bakery', href: '#' },
-      { label: 'Delivery zones', href: '#' },
-      { label: 'Pickup', href: '#' },
-    ],
-  },
-  {
-    title: 'Contact',
-    links: [
-      { label: 'Support', href: '#' },
-      { label: 'Press', href: '#' },
-      { label: 'Partners', href: '#' },
-    ],
-  },
-]
+// About links stay '#' until the bakery has those pages; the rest come from the API.
+const useNavColumns = () => {
+  const { config } = useConfig()
+  const { categories } = useMenu()
 
-const LEGAL_LINKS = [
-  { label: 'Privacy', href: '#' },
-  { label: 'Terms', href: '#' },
-  { label: 'Cookies', href: '#' },
-]
+  return [
+    {
+      title: 'About',
+      links: [
+        { label: 'Our story', href: '#' },
+        { label: 'Bakery', href: '#' },
+        { label: 'Careers', href: '#' },
+      ],
+    },
+    {
+      title: 'Menu',
+      links: (categories.length ? categories.slice(0, 3) : [{ name: 'Browse the menu' }]).map((category) => ({
+        label: category.name,
+        href: '#menu',
+      })),
+    },
+    {
+      title: 'Locations',
+      links: [
+        { label: 'Find a bakery', action: 'pickup' },
+        { label: 'Delivery zones', action: 'delivery' },
+        { label: 'Pickup', action: 'pickup' },
+      ],
+    },
+    {
+      title: 'Contact',
+      links: [
+        config.support_email && { label: config.support_email, href: `mailto:${config.support_email}` },
+        config.support_phone && { label: config.support_phone, href: `tel:${config.support_phone}` },
+        { label: 'Help & support', href: '#/profile' },
+      ].filter(Boolean),
+    },
+  ]
+}
+
+const useLegalLinks = () => {
+  const { config } = useConfig()
+  return [
+    config.privacy_url && { label: 'Privacy', href: config.privacy_url },
+    config.terms_url && { label: 'Terms', href: config.terms_url },
+  ].filter(Boolean)
+}
 
 const Newsletter = () => {
   const [email, setEmail] = useState('')
@@ -99,11 +109,16 @@ const Newsletter = () => {
 
 // Figma node 1:873 — site footer.
 const Footer = () => {
+  const { config } = useConfig()
+  const navColumns = useNavColumns()
+  const legalLinks = useLegalLinks()
+  const { openLocationPicker } = useFulfilment()
+
   return (
     <footer className="footer">
       <div className="footer-top">
         <div className="footer-brand">
-          <img src={logo} alt="Cozy" className="footer-logo" />
+          <img src={config.logo_url ?? logo} alt={config.app_name} className="footer-logo" />
           <p className="footer-text">
             Freshly baked, delivered to your door. From classic butter to seasonal specials — every
             bite is made with care.
@@ -120,15 +135,21 @@ const Footer = () => {
         </div>
 
         <nav className="footer-nav" aria-label="Footer">
-          {NAV_COLUMNS.map(({ title, links }) => (
+          {navColumns.map(({ title, links }) => (
             <div key={title} className="footer-column">
               <h2 className="footer-heading">{title}</h2>
               <ul className="footer-links">
-                {links.map(({ label, href }) => (
+                {links.map(({ label, href, action }) => (
                   <li key={label}>
-                    <a href={href} className="footer-link">
-                      {label}
-                    </a>
+                    {action ? (
+                      <button type="button" className="footer-link footer-link-btn" onClick={() => openLocationPicker(action)}>
+                        {label}
+                      </button>
+                    ) : (
+                      <a href={href} className="footer-link">
+                        {label}
+                      </a>
+                    )}
                   </li>
                 ))}
               </ul>
@@ -142,11 +163,11 @@ const Footer = () => {
       <hr className="footer-divider" />
 
       <div className="footer-bottom">
-        <p>© {new Date().getFullYear()} Cozy. All rights reserved.</p>
+        <p>© {new Date().getFullYear()} {config.app_name}. All rights reserved.</p>
         <ul className="footer-legal">
-          {LEGAL_LINKS.map(({ label, href }) => (
+          {legalLinks.map(({ label, href }) => (
             <li key={label}>
-              <a href={href} className="footer-link">
+              <a href={href} className="footer-link" target="_blank" rel="noreferrer">
                 {label}
               </a>
             </li>

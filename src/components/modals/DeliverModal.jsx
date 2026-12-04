@@ -1,29 +1,64 @@
-import React, { useState } from 'react'
+import { useState } from 'react'
+import { Clock, Phone } from 'lucide-react'
 import Modal from './Modal'
 import ModalImage from './ModalImage'
 import { MapCard, SelectField } from './ModalParts'
-import { SHOPS, formatAddress } from '../../data/locations'
+import { formatAddress } from '../../lib/format'
+import { branchAddress, branchStatusText, todaysHours } from '../../lib/branch'
+import { useConfig } from '../../context/config'
 import locationIcon from '../../assets/modals/location-outline.svg'
 import editIcon from '../../assets/modals/edit.svg'
 import shopPinIcon from '../../assets/modals/shop-pin.svg'
 import shopPinActiveIcon from '../../assets/modals/shop-pin-active.svg'
 import pinShadow from '../../assets/modals/pin-shadow.svg'
 
-const PICKUP_STATES = [...new Set(SHOPS.map((shop) => shop.state))]
-
 const TABS = [
   { id: 'delivery', label: 'Delivery', icon: 'delivery-scooter' },
   { id: 'pickup', label: 'Pickup', icon: 'pickup-shop' },
 ]
 
+// Spreads the branches' real coordinates over the map card (±150px × ±110px).
+const pinOffsets = (branches) => {
+  const placed = branches.filter((branch) => branch.latitude != null && branch.longitude != null)
+  if (placed.length === 0) return {}
+  const lats = placed.map((branch) => branch.latitude)
+  const lngs = placed.map((branch) => branch.longitude)
+  const [minLat, maxLat, minLng, maxLng] = [Math.min(...lats), Math.max(...lats), Math.min(...lngs), Math.max(...lngs)]
+  const scale = (value, min, max, half) => (max === min ? 0 : ((value - min) / (max - min)) * 2 * half - half)
+
+  return Object.fromEntries(
+    placed.map((branch) => [
+      branch.id,
+      { x: scale(branch.longitude, minLng, maxLng, 150), y: -scale(branch.latitude, minLat, maxLat, 110) },
+    ]),
+  )
+}
+
+const statusOption = (branch, timeZone) =>
+  branch.status === 'open' ? branch.name : `${branch.name} (${branchStatusText(branch, timeZone)})`
+
+export const BranchStatus = ({ branch }) => {
+  const { config } = useConfig()
+  return (
+    <span className={`branch-status branch-status--${branch.status}`}>
+      {branchStatusText(branch, config.timezone)}
+    </span>
+  )
+}
+
 const DeliveryPanel = ({
   addresses,
   selectedAddressId,
+  deliveryBranches,
+  deliveryBranchId,
   onSelectAddress,
-  onUseCurrentLocation,
+  onSelectDeliveryBranch,
+  onLocated,
+  checkDelivery,
   onAddAddress,
   onEditAddress,
 }) => {
+  const { config } = useConfig()
   const [locating, setLocating] = useState(false)
   const [error, setError] = useState('')
 
@@ -36,9 +71,24 @@ const DeliveryPanel = ({
     setLocating(true)
     setError('')
     navigator.geolocation.getCurrentPosition(
-      ({ coords }) => {
-        setLocating(false)
-        onUseCurrentLocation({ lat: coords.latitude, lng: coords.longitude })
+      async ({ coords }) => {
+        const located = { latitude: coords.latitude, longitude: coords.longitude }
+        try {
+          const check = await checkDelivery(located)
+          setLocating(false)
+          if (check?.deliverable) {
+            onLocated(located, check)
+          } else {
+            setError(
+              check?.branchName && check?.distanceKm != null
+                ? `We don’t deliver there yet. The closest branch, ${check.branchName}, is ${check.distanceKm.toFixed(1)} km away — try pickup instead.`
+                : 'We don’t deliver there yet. Try pickup instead.',
+            )
+          }
+        } catch (caught) {
+          setLocating(false)
+          setError(caught.message)
+        }
       },
       () => {
         setLocating(false)
@@ -53,7 +103,7 @@ const DeliveryPanel = ({
       <div>
         <button type="button" className="address-option" onClick={locate} disabled={locating}>
           <img src={locationIcon} alt="" className="address-location-icon" />
-          <span>{locating ? 'Locating…' : 'Use my current location'}</span>
+          <span>{locating ? 'Checking your location…' : 'Use my current location'}</span>
         </button>
         {error && <p className="modal-error">{error}</p>}
       </div>
@@ -61,7 +111,7 @@ const DeliveryPanel = ({
       {addresses.length > 0 ? (
         <div className="address-list" role="radiogroup" aria-label="Saved addresses">
           {addresses.map((address) => {
-            const label = formatAddress(address)
+            const label = address.label ? `${address.label} · ${formatAddress(address)}` : formatAddress(address)
 
             return (
               <div key={address.id} className="address-row">
@@ -92,6 +142,22 @@ const DeliveryPanel = ({
         <p className="modal-hint">You haven’t saved any addresses yet.</p>
       )}
 
+      {deliveryBranches.length > 1 && (
+        <SelectField
+          label="Deliver from"
+          value={deliveryBranchId ?? ''}
+          onChange={(event) => onSelectDeliveryBranch(event.target.value)}
+          options={deliveryBranches.map((branch) => ({
+            value: branch.id,
+            label: statusOption(branch, config.timezone),
+          }))}
+        />
+      )}
+
+      {deliveryBranches.length === 0 && (
+        <p className="modal-error">No branch is delivering right now. Try pickup instead.</p>
+      )}
+
       <button type="button" className="modal-btn modal-btn-soft" onClick={onAddAddress}>
         Add new address
       </button>
@@ -99,49 +165,81 @@ const DeliveryPanel = ({
   )
 }
 
-const PickupPanel = ({ selectedShopId, onSaveShop }) => {
-  const initialShop = SHOPS.find((shop) => shop.id === selectedShopId) ?? SHOPS[0]
-  const [state, setState] = useState(initialShop.state)
-  const [shopId, setShopId] = useState(initialShop.id)
+const BranchDetails = ({ branch }) => {
+  const { config } = useConfig()
+  const hours = todaysHours(branch.hours, config.timezone)
 
-  const shops = SHOPS.filter((shop) => shop.state === state)
-  const selectedShop = shops.find((shop) => shop.id === shopId)
+  return (
+    <div className="branch-details">
+      <BranchStatus branch={branch} />
+      <p className="branch-details-row">
+        <Clock strokeWidth={1.5} aria-hidden="true" />
+        Ready in about {branch.prepTimeMinutes} minutes{hours ? ` · Today ${hours}` : ''}
+      </p>
+      {branch.phone && (
+        <a className="branch-details-row branch-details-link" href={`tel:${branch.phone}`}>
+          <Phone strokeWidth={1.5} aria-hidden="true" />
+          {branch.phone}
+        </a>
+      )}
+    </div>
+  )
+}
 
-  const changeState = (nextState) => {
-    setState(nextState)
-    setShopId(SHOPS.find((shop) => shop.state === nextState)?.id)
+const PickupPanel = ({ branches, selectedShopId, onSaveShop }) => {
+  const { config } = useConfig()
+  const cities = [...new Set(branches.map((branch) => branch.city))]
+  const initialShop = branches.find((branch) => branch.id === selectedShopId) ?? branches[0]
+  const [city, setCity] = useState(initialShop?.city ?? cities[0])
+  const [shopId, setShopId] = useState(initialShop?.id)
+
+  const shops = branches.filter((branch) => branch.city === city)
+  const selectedShop = shops.find((branch) => branch.id === shopId)
+  const offsets = pinOffsets(shops)
+
+  if (branches.length === 0) {
+    return <p className="modal-hint">No branch offers pickup right now.</p>
+  }
+
+  const changeCity = (nextCity) => {
+    setCity(nextCity)
+    setShopId(branches.find((branch) => branch.city === nextCity)?.id)
   }
 
   return (
     <>
       <div className="modal-fields">
-        <SelectField
-          label="State"
-          value={state}
-          onChange={(event) => changeState(event.target.value)}
-          options={PICKUP_STATES.map((name) => ({ value: name, label: name }))}
-        />
+        {cities.length > 1 && (
+          <SelectField
+            label="City"
+            value={city}
+            onChange={(event) => changeCity(event.target.value)}
+            options={cities.map((name) => ({ value: name, label: name }))}
+          />
+        )}
         <SelectField
           label="Shop"
-          value={shopId}
+          value={shopId ?? ''}
           onChange={(event) => setShopId(event.target.value)}
-          options={shops.map((shop) => ({ value: shop.id, label: shop.name }))}
+          options={shops.map((branch) => ({ value: branch.id, label: statusOption(branch, config.timezone) }))}
         />
       </div>
 
-      <MapCard image="map-shops" title={selectedShop?.address}>
-        {shops.map((shop) => {
-          const active = shop.id === shopId
+      <MapCard image="map-shops" title={selectedShop ? branchAddress(selectedShop) : 'Choose a shop'}>
+        {shops.map((branch) => {
+          const offset = offsets[branch.id]
+          if (!offset) return null
+          const active = branch.id === shopId
 
           return (
             <button
-              key={shop.id}
+              key={branch.id}
               type="button"
               className="map-pin"
               aria-pressed={active}
-              aria-label={shop.name}
-              style={{ left: `calc(50% + ${shop.pin.x}px)`, top: `calc(50% + ${shop.pin.y}px)` }}
-              onClick={() => setShopId(shop.id)}
+              aria-label={branch.name}
+              style={{ left: `calc(50% + ${offset.x}px)`, top: `calc(50% + ${offset.y}px)` }}
+              onClick={() => setShopId(branch.id)}
             >
               {active && (
                 <span className="map-pin-shadow">
@@ -153,6 +251,8 @@ const PickupPanel = ({ selectedShopId, onSaveShop }) => {
           )
         })}
       </MapCard>
+
+      {selectedShop && <BranchDetails branch={selectedShop} />}
 
       <button
         type="button"
@@ -166,7 +266,7 @@ const PickupPanel = ({ selectedShopId, onSaveShop }) => {
   )
 }
 
-const DeliverModal = ({ initialTab = 'delivery', selectedShopId, onSaveShop, onClose, ...deliveryProps }) => {
+const DeliverModal = ({ initialTab = 'delivery', pickupBranches, selectedShopId, onSaveShop, onClose, ...deliveryProps }) => {
   const [tab, setTab] = useState(initialTab)
   const isPickup = tab === 'pickup'
 
@@ -194,7 +294,7 @@ const DeliverModal = ({ initialTab = 'delivery', selectedShopId, onSaveShop, onC
         </div>
 
         {isPickup ? (
-          <PickupPanel selectedShopId={selectedShopId} onSaveShop={onSaveShop} />
+          <PickupPanel branches={pickupBranches} selectedShopId={selectedShopId} onSaveShop={onSaveShop} />
         ) : (
           <DeliveryPanel {...deliveryProps} />
         )}

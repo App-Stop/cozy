@@ -1,4 +1,3 @@
-import React from 'react'
 
 // Drop the background video into src/assets/hero/ as hero.mp4 (and optionally
 // hero.webm / hero-poster.jpg). Until then a placeholder background is shown.

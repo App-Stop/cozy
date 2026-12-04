@@ -25,7 +25,8 @@ export const checkoutPath = '#/checkout'
 
 export const trackingPath = (orderId) => `#/tracking/${encodeURIComponent(orderId)}`
 
-// `section` is one of 'overview', 'wallet', 'points', 'orders', 'favourites'.
+// `section` is one of 'overview', 'wallet', 'points', 'orders', 'favourites',
+// 'inbox', 'payment-methods', 'scratch-cards' or 'requests'.
 export const profilePath = (section = 'overview') =>
   section === 'overview' ? '#/profile' : `#/profile/${section}`
 

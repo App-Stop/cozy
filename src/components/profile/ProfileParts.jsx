@@ -1,6 +1,7 @@
 import { ChevronLeft, ChevronRight, Croissant, Info, Receipt, Star } from 'lucide-react'
 import ModalImage from '../modals/ModalImage'
-import { formatPrice } from '../../data/products'
+import ProductImage from '../ProductImage'
+import { formatDate, formatPrice, orderStatusLabel, plural } from '../../lib/format'
 import { profilePath } from '../../hooks/useHashRoute'
 
 const RATINGS = [1, 2, 3, 4, 5]
@@ -57,10 +58,13 @@ export const ProfileFigure = ({ amount, caption }) => (
   </div>
 )
 
-export const ProfileTile = ({ href, icon: Icon, label, onClick }) => {
+export const ProfileTile = ({ href, icon: Icon, label, badge, onClick }) => {
   const content = (
     <>
-      <Icon className="profile-tile-icon" strokeWidth={1.5} />
+      <span className="profile-tile-row">
+        <Icon className="profile-tile-icon" strokeWidth={1.5} />
+        {badge ? <span className="profile-badge">{badge}</span> : null}
+      </span>
       <span className="profile-tile-label">{label}</span>
     </>
   )
@@ -76,13 +80,14 @@ export const ProfileTile = ({ href, icon: Icon, label, onClick }) => {
   )
 }
 
-export const ProfileRow = ({ icon: Icon, label, href, danger = false, onClick }) => {
+export const ProfileRow = ({ icon: Icon, label, href, danger = false, badge, onClick }) => {
   const className = `profile-row ${danger ? 'profile-row--danger' : ''}`
   const content = (
     <>
       <span className="profile-row-label">
         <Icon strokeWidth={1.5} />
         {label}
+        {badge ? <span className="profile-badge">{badge}</span> : null}
       </span>
       {!danger && <ProfileCaret />}
     </>
@@ -99,102 +104,114 @@ export const ProfileRow = ({ icon: Icon, label, href, danger = false, onClick })
   )
 }
 
-// One past order. On the Orders page the whole card selects the order, so it
-// renders as a button and the rating stars are left to the detail panel.
-export const ProfileOrderCard = ({ order, total, selected, onSelect, onRate, onReorder }) => {
+const activate = (handler) => ({
+  role: 'button',
+  tabIndex: 0,
+  onClick: (event) => {
+    event.stopPropagation()
+    handler()
+  },
+  onKeyDown: (event) => {
+    if (event.key !== 'Enter' && event.key !== ' ') return
+    event.preventDefault()
+    event.stopPropagation()
+    handler()
+  },
+})
+
+const statusTone = (status) =>
+  status === 'cancelled' ? 'danger' : status === 'completed' ? 'success' : status === 'awaiting_payment' ? 'warning' : 'primary'
+
+export const OrderStatusChip = ({ order }) => (
+  <span className={`status-chip status-chip--${statusTone(order.status)}`}>
+    {orderStatusLabel(order.status, order.fulfilment)}
+  </span>
+)
+
+// One order from GET /orders. On the Orders page the whole card selects the
+// order, so it renders as a button and the rating stars are left to the detail panel.
+export const ProfileOrderCard = ({ order, selected, onSelect, onRate, onReorder }) => {
   const Tag = onSelect ? 'button' : 'div'
+  const rateable = order.status === 'completed' && !order.review
 
   return (
     <Tag
       {...(onSelect ? { type: 'button', onClick: onSelect } : {})}
-      className={`profile-order ${onSelect ? 'profile-order--button' : ''} ${
-        selected ? 'profile-order--selected' : ''
-      }`}
+      className={`profile-order ${onSelect ? 'profile-order--button' : ''} ${selected ? 'profile-order--selected' : ''}`}
     >
       <span className="profile-order-head">
-        <span className="profile-order-top">
-          <span className="profile-order-id">Order #{order.id}</span>
-          <span>{formatPrice(total)}</span>
-        </span>
-        <span className="profile-order-meta">
-          {order.lines.length === 1 ? '1 item' : `${order.lines.length} items`} | {order.date}
+        {order.preview && (
+          <ProductImage src={order.preview.photoThumbUrl ?? order.preview.photoUrl} className="profile-order-thumb" />
+        )}
+        <span className="profile-order-copy">
+          <span className="profile-order-top">
+            <span className="profile-order-id">Order #{order.number}</span>
+            <span>{formatPrice(order.total)}</span>
+          </span>
+          <span className="profile-order-meta">
+            {order.preview?.itemName ? `${order.preview.itemName}${order.itemCount > 1 ? ` + ${order.itemCount - 1} more` : ''}` : plural(order.itemCount, 'item')}{' '}
+            | {formatDate(order.placedAt)}
+          </span>
         </span>
       </span>
 
       <span className="profile-order-foot">
-        {order.rating ? (
+        {order.review ? (
           <span className="profile-rated">
-            You rated {order.rating}
+            You rated {order.review.rating}
             <Star strokeWidth={1.5} />
           </span>
-        ) : (
+        ) : rateable && onRate ? (
           <span className="profile-rate">
             Rate
             <span className="profile-rate-stars">
               {RATINGS.map((value) => (
                 <span
                   key={value}
-                  role="button"
-                  tabIndex={0}
                   className="profile-rate-star"
-                  aria-label={`Rate order ${order.id} ${value} star${value > 1 ? 's' : ''}`}
-                  onClick={(event) => {
-                    event.stopPropagation()
-                    onRate?.(value)
-                  }}
-                  onKeyDown={(event) => {
-                    if (event.key !== 'Enter' && event.key !== ' ') return
-                    event.preventDefault()
-                    event.stopPropagation()
-                    onRate?.(value)
-                  }}
+                  aria-label={`Rate order ${order.number} ${value} star${value > 1 ? 's' : ''}`}
+                  {...activate(() => onRate(value))}
                 >
                   <Star strokeWidth={1.5} />
                 </span>
               ))}
             </span>
           </span>
+        ) : (
+          <OrderStatusChip order={order} />
         )}
 
-        <span
-          role="button"
-          tabIndex={0}
-          className="profile-reorder"
-          onClick={(event) => {
-            event.stopPropagation()
-            onReorder?.()
-          }}
-          onKeyDown={(event) => {
-            if (event.key !== 'Enter' && event.key !== ' ') return
-            event.preventDefault()
-            event.stopPropagation()
-            onReorder?.()
-          }}
-        >
-          Reorder
-        </span>
+        {onReorder && order.status !== 'awaiting_payment' && (
+          <span className="profile-reorder" {...activate(onReorder)}>
+            Reorder
+          </span>
+        )}
       </span>
     </Tag>
   )
 }
 
-// Shared by the wallet transactions and the points rewards lists.
-export const ProfileActivityList = ({ items, renderValue }) => (
-  <div className="profile-list">
-    {items.map((item) => (
-      <div className="profile-list-item" key={item.id}>
-        <div className="profile-list-left">
-          <Receipt strokeWidth={1.5} />
-          <div>
-            <p className="profile-list-label">{item.label}</p>
-            <p className="profile-list-date">{item.date}</p>
+// Shared by the wallet and points histories. `items` are
+// `{ id, label, date, icon? }`; `renderValue` draws the right-hand side.
+export const ProfileActivityList = ({ items, renderValue, empty = 'Nothing here yet.' }) =>
+  items.length === 0 ? (
+    <p className="profile-empty">{empty}</p>
+  ) : (
+    <div className="profile-list">
+      {items.map((item) => (
+        <div className="profile-list-item" key={item.id}>
+          <div className="profile-list-left">
+            {item.icon ?? <Receipt strokeWidth={1.5} />}
+            <div className="min-w-0">
+              <p className="profile-list-label">{item.label}</p>
+              <p className="profile-list-date">{item.date}</p>
+            </div>
           </div>
+          {renderValue(item)}
         </div>
-        {renderValue(item)}
-      </div>
-    ))}
-  </div>
-)
+      ))}
+    </div>
+  )
 
 export const ProfileEarnList = ({ methods }) => (
   <div className="profile-earn">
@@ -207,5 +224,25 @@ export const ProfileEarnList = ({ methods }) => (
         </div>
       </div>
     ))}
+  </div>
+)
+
+export const LoadMore = ({ pagination, loading, onMore }) =>
+  pagination && pagination.currentPage < pagination.totalPages ? (
+    <button type="button" className="profile-pill-btn self-center" disabled={loading} onClick={onMore}>
+      {loading ? 'Loading…' : 'Load more'}
+    </button>
+  ) : null
+
+export const ProfileLoading = () => <div className="profile-loading" aria-busy="true" aria-label="Loading" />
+
+export const ProfileError = ({ error, onRetry }) => (
+  <div className="profile-empty flex flex-col items-start gap-3">
+    <p>{error?.message ?? 'Something went wrong.'}</p>
+    {onRetry && (
+      <button type="button" className="profile-pill-btn" onClick={onRetry}>
+        Try again
+      </button>
+    )}
   </div>
 )

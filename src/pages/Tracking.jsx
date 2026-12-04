@@ -1,105 +1,103 @@
-import React, { useEffect, useState } from 'react'
-import { ChevronRight, MessageSquare } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { ExternalLink, MessageSquare, Phone } from 'lucide-react'
 import { MdDeliveryDining } from 'react-icons/md'
 import Breadcrumb from '../components/Breadcrumb'
 import ProductCard from '../components/ProductCard'
 import ModalImage from '../components/modals/ModalImage'
-import PaymentPicker from '../components/checkout/PaymentPicker'
+import Modal from '../components/modals/Modal'
+import { FormError } from '../components/modals/ModalParts'
 import OrderDeliveredModal from '../components/checkout/OrderDeliveredModal'
+import StripePaymentModal from '../components/checkout/StripePaymentModal'
 import HelpCenter from '../components/help/HelpCenter'
-import {
-  AppPromoCard,
-  InfoCard,
-  OrderItemsCard,
-  StatusGlow,
-  StatusHero,
-} from '../components/checkout/OrderParts'
+import { AppPromoCard, InfoCard, OrderItemsCard, StatusGlow, StatusHero } from '../components/checkout/OrderParts'
+import OrderTimeline from '../components/checkout/OrderTimeline'
 import { useOrders } from '../context/order'
-import { PRODUCTS, formatPrice } from '../data/products'
-import {
-  DELIVERY_SPEEDS,
-  TIP_AMOUNTS,
-  describePayment,
-  getOrderStage,
-  msUntilNextStage,
-} from '../data/orders'
+import { useAuth } from '../context/auth'
+import { useMenu } from '../context/menu'
+import { ordersApi } from '../services/endpoints'
+import { storage } from '../services/api'
+import { useRequest } from '../hooks/useRequest'
+import { PAYMENT_LABELS, formatAddress, formatPrice, formatTime } from '../lib/format'
 import homePinIcon from '../assets/modals/home-pin.svg'
 import './checkout.css'
 
-const RECOMMENDED_PRODUCT_IDS = [
-  'classic-butter-croissant',
-  'chocolate-croissant',
-  'almond-croissant',
-  'raspberry-croissant',
-]
+const POLL_MS = 20_000
+const FINAL = ['completed', 'cancelled']
 
-// Re-renders whenever the order reaches its next stage.
-const useOrderStage = (placedAt) => {
-  const [now, setNow] = useState(() => Date.now())
+const minutesUntil = (iso) => (iso ? Math.max(0, Math.round((new Date(iso) - Date.now()) / 60000)) : null)
 
-  useEffect(() => {
-    if (!placedAt) return undefined
-    const wait = msUntilNextStage(placedAt, now)
-    if (wait === null) return undefined
-    const timer = setTimeout(() => setNow(Date.now()), wait)
-    return () => clearTimeout(timer)
-  }, [placedAt, now])
+// Copy and artwork for each status. Pickup orders skip the rider stages.
+const describeStatus = (order) => {
+  const isPickup = order.fulfilment === 'pickup'
+  const readyAt = order.estimatedReadyAt ? formatTime(order.estimatedReadyAt) : null
 
-  return placedAt ? getOrderStage(placedAt, now).id : null
-}
-
-// Copy and artwork for each stage. Pickup orders skip the rider stages.
-const describeStatus = (order, stageId) => {
-  const isPickup = order.fulfilment.type === 'pickup'
-
-  if (stageId === 'delivered') {
-    return {
-      view: 'card',
-      art: 'checkmark',
-      title: isPickup ? 'Collected' : 'Delivered',
-      text: 'Enjoy your freshly baked meal',
+  switch (order.status) {
+    case 'awaiting_payment':
+      return {
+        view: 'card',
+        art: 'payment-card',
+        title: 'Waiting for your payment',
+        text: order.payment?.expiresAt
+          ? `Pay by ${formatTime(order.payment.expiresAt)} — the bakery sees your order once it’s paid`
+          : 'The bakery sees your order once it’s paid',
+      }
+    case 'placed':
+      return {
+        view: 'card',
+        art: 'placing-order',
+        artClassName: 'status-art--float',
+        title: 'Order placed',
+        text: 'Waiting for the bakery to accept it',
+      }
+    case 'accepted':
+    case 'preparing':
+      return {
+        view: 'card',
+        art: 'preparing-order',
+        artClassName: 'status-art--float-twice',
+        title: order.status === 'accepted' ? 'The bakery accepted your order' : 'Preparing your order',
+        text: readyAt ? `Ready around ${readyAt}` : 'It will be ready soon',
+      }
+    case 'ready':
+      return isPickup
+        ? { view: 'map', variant: 'arrived', art: 'order-ready', title: 'Your order is ready!', text: `Pickup from ${order.branch?.name ?? 'the shop'}` }
+        : { view: 'card', art: 'order-ready', title: 'Packed and ready', text: 'Waiting for the rider to pick it up' }
+    case 'out_for_delivery': {
+      const rider = order.rider?.name ?? 'Your rider'
+      if (order.rider?.arrivedAt) {
+        return { view: 'map', variant: 'arrived', art: 'rider-arrived', title: `${rider} is at your address`, text: 'Collect your order from the rider' }
+      }
+      const eta = order.etaMinutes
+      return {
+        view: 'map',
+        variant: 'route',
+        art: 'rider-on-the-way',
+        title: `${rider} is on the way`,
+        text: eta ? `Reaching in ${eta.min}–${eta.max} minutes` : 'On the way to you',
+      }
     }
-  }
-  // Figma node 1:6111 — the shop map, with the order ready to collect.
-  if (isPickup && stageId === 'arrived') {
-    return {
-      view: 'map',
-      variant: 'arrived',
-      art: 'order-ready',
-      title: 'Your order is ready!',
-      text: 'Pickup from the shop',
-    }
-  }
-  if (!isPickup && stageId === 'on-the-way') {
-    const speed = DELIVERY_SPEEDS.find((option) => option.id === order.speed) ?? DELIVERY_SPEEDS[0]
-    return {
-      view: 'map',
-      variant: 'route',
-      art: 'rider-on-the-way',
-      title: 'Rider is on the way',
-      text: `Reaching in ${speed.eta.replace('min', 'minutes')}`,
-    }
-  }
-  if (!isPickup && stageId === 'arrived') {
-    return {
-      view: 'map',
-      variant: 'arrived',
-      art: 'rider-arrived',
-      title: 'Rider is at your address',
-      text: 'Collect your order from the rider',
-    }
-  }
-  return {
-    view: 'card',
-    art: 'preparing-order',
-    artClassName: 'status-art--float-twice',
-    title: 'Preparing your order',
-    text: 'Takes about 2-3 minutes',
+    case 'completed':
+      return { view: 'card', art: 'checkmark', title: isPickup ? 'Collected' : 'Delivered', text: 'Enjoy your freshly baked treats' }
+    case 'cancelled':
+      return {
+        view: 'card',
+        art: 'cart-empty',
+        title: 'Order cancelled',
+        text:
+          order.cancelReason ??
+          (order.cancelledBy === 'customer'
+            ? 'You cancelled this order'
+            : order.cancelledBy === 'system'
+              ? 'Payment was not completed in time'
+              : 'The bakery cancelled this order'),
+      }
+    default:
+      return { view: 'card', art: 'preparing-order', title: 'Order received', text: '' }
   }
 }
 
 // Figma nodes 1:5799 / 1:6396 — the map image is exported with the route drawn on.
-const MapStatus = ({ variant, art, title, text }) => (
+const MapStatus = ({ variant, art, title, text, rider }) => (
   <div className={`map-status map-status--${variant}`}>
     <ModalImage name={variant === 'route' ? 'tracking-map-route' : 'tracking-map'} className="map-status-image" />
     <span className="map-status-shade" aria-hidden="true" />
@@ -112,141 +110,244 @@ const MapStatus = ({ variant, art, title, text }) => (
       <div className="map-status-copy">
         <h1 className="map-status-title">{title}</h1>
         <p className="map-status-text">{text}</p>
+        {rider?.latitude != null && (
+          <a
+            className="map-status-link"
+            href={`https://www.google.com/maps?q=${rider.latitude},${rider.longitude}`}
+            target="_blank"
+            rel="noreferrer"
+          >
+            See where the rider is <ExternalLink strokeWidth={1.5} aria-hidden="true" />
+          </a>
+        )}
       </div>
       <ModalImage name={art} className="map-status-art" />
     </div>
   </div>
 )
 
-const StatusCard = ({ status }) =>
+const StatusCard = ({ status, order, children }) =>
   status.view === 'map' ? (
-    <MapStatus {...status} />
+    <MapStatus {...status} rider={order.rider} />
   ) : (
     <div className="status-card">
       <StatusGlow />
-      <StatusHero
-        art={status.art}
-        title={status.title}
-        text={status.text}
-        titleAs="h1"
-        artClassName={status.artClassName}
-      />
+      <StatusHero art={status.art} title={status.title} text={status.text} titleAs="h1" artClassName={status.artClassName} />
+      {children}
     </div>
   )
 
-const TipCard = ({ tip, payment, onTipChange, onChangePayment, onHide }) => {
-  const paymentInfo = describePayment(payment, tip ?? 0)
+const refundNote = (order) => {
+  if (order.status !== 'cancelled') return null
+  if (order.paymentStatus === 'refunded') {
+    return order.paymentMethod === 'wallet' || order.walletApplied > 0
+      ? 'Your payment has been refunded. Wallet money is back in your wallet.'
+      : 'Your card payment has been refunded to the same card.'
+  }
+  if (order.paymentStatus === 'refund_failed') return 'The bakery will arrange your refund. Call the branch if you have questions.'
+  return null
+}
+
+const CancelModal = ({ order, onCancel, onClose }) => {
+  const [cancelling, setCancelling] = useState(false)
+  const [error, setError] = useState('')
+
+  const confirm = async () => {
+    setCancelling(true)
+    setError('')
+    try {
+      await onCancel()
+    } catch (caught) {
+      setError(caught.message)
+      setCancelling(false)
+    }
+  }
 
   return (
-    <div className="order-card tip-card">
-      <div className="tip-card-header">
-        <div className="tip-card-intro">
-          <ModalImage name="rider-tip" className="tip-card-art" />
-          <div>
-            <p className="order-card-title">Would you like to tip the rider?</p>
-            <p className="tip-card-text">Your tips directly goes to the rider’s account</p>
-          </div>
-        </div>
-        <button type="button" className="cart-chip" onClick={onHide}>
-          Hide
+    <Modal title="Cancel this order?" onClose={onClose}>
+      <p className="otp-description">
+        Order #{order.number} will be cancelled.
+        {order.paymentStatus === 'paid' && ' Your payment will be refunded.'}
+      </p>
+      <FormError error={error} />
+      <div className="modal-body">
+        <button type="button" className="modal-btn modal-btn-danger" onClick={confirm} disabled={cancelling}>
+          {cancelling ? 'Cancelling…' : 'Yes, cancel order'}
+        </button>
+        <button type="button" className="modal-btn modal-btn-soft" onClick={onClose}>
+          Keep my order
         </button>
       </div>
+    </Modal>
+  )
+}
 
-      <div className="tip-amounts" role="radiogroup" aria-label="Tip amount">
-        {TIP_AMOUNTS.map((amount) => (
-          <button
-            key={amount}
-            type="button"
-            role="radio"
-            aria-checked={tip === amount}
-            className="tip-amount"
-            onClick={() => onTipChange(tip === amount ? null : amount)}
-          >
-            {formatPrice(amount)}
+const MissingOrder = ({ error }) => {
+  const { signedIn, openAuth } = useAuth()
+  const needsSignIn = error?.status === 401
+
+  return (
+    <div className="tracking-page">
+      <Breadcrumb items={[{ label: 'Home', href: '#' }, { label: 'Tracking' }]} />
+      <div className="checkout-container checkout-empty">
+        <h1 className="checkout-title">{needsSignIn ? 'Log in to see this order' : 'We couldn’t find that order'}</h1>
+        <p className="checkout-empty-text">
+          {error?.isNetwork ? error.message : 'Check the order number in your email and try again.'}
+        </p>
+        {needsSignIn && !signedIn ? (
+          <button type="button" className="hero-btn" onClick={() => openAuth('login')}>
+            Log in
           </button>
-        ))}
+        ) : (
+          <a href="#menu" className="hero-btn">
+            Back to menu
+          </a>
+        )}
       </div>
-
-      {tip && (
-        <button type="button" className="tip-payment" onClick={onChangePayment}>
-          <ModalImage name={paymentInfo.icon} className="checkout-option-icon" />
-          <span className="payment-text">
-            <span className="payment-title">{paymentInfo.title}</span>
-            <span className="payment-detail">
-              {payment.type === 'card'
-                ? `${formatPrice(tip)} tip charged to your card`
-                : `Pay ${formatPrice(tip)} tip in cash to the rider`}
-            </span>
-          </span>
-          <ChevronRight className="checkout-chevron" size={20} strokeWidth={1.5} aria-hidden="true" />
-        </button>
-      )}
     </div>
   )
 }
 
-const MissingOrder = ({ orderId }) => (
-  <div className="tracking-page">
-    <Breadcrumb items={[{ label: 'Home', href: '#' }, { label: 'Tracking' }]} />
-    <div className="checkout-container checkout-empty">
-      <h1 className="checkout-title">We couldn’t find order #{orderId}</h1>
-      <p className="checkout-empty-text">Check the Order ID in your SMS or email and try again.</p>
-      <a href="#menu" className="hero-btn">
-        Back to menu
-      </a>
-    </div>
-  </div>
-)
-
 // Figma nodes 1:5252 (preparing), 1:5794 (on the way) and 1:6391 (arrived).
 const Tracking = ({ orderId }) => {
-  const { getOrder, updateOrder } = useOrders()
-  const order = getOrder(orderId)
-  const stageId = useOrderStage(order?.placedAt)
-  const [tipHidden, setTipHidden] = useState(false)
-  const [paymentOpen, setPaymentOpen] = useState(false)
-  // Which Help Center screen to open on, or null while it is closed.
+  const { tokenFor, refreshPending } = useOrders()
+  const { signedIn } = useAuth()
+  const { categories } = useMenu()
+  const orderToken = tokenFor(orderId)
+  const request = useRequest(() => ordersApi.get(orderId, { orderToken }), [orderId, orderToken, signedIn])
+  const order = request.data
+
   const [helpScreen, setHelpScreen] = useState(null)
+  const [paying, setPaying] = useState(false)
+  const [cancelOpen, setCancelOpen] = useState(false)
+  const [reviewDismissed, setReviewDismissed] = useState(() => storage.get(`review-dismissed-${orderId}`, false))
 
-  if (!order) return <MissingOrder orderId={orderId} />
+  const status = order?.status
+  const { reload } = request
 
-  const status = describeStatus(order, stageId)
-  const isPickup = order.fulfilment.type === 'pickup'
-  const tipPayment = order.tipPayment ?? order.payment
-  const showTip = !isPickup && !tipHidden && (stageId === 'on-the-way' || stageId === 'arrived')
-  const tipRows = order.tip ? [{ label: 'Rider tip', value: formatPrice(order.tip) }] : []
-  const paymentLabel = describePayment(order.payment, order.total).short
+  // Poll while the order is still moving; pause when the tab is hidden.
+  useEffect(() => {
+    if (!status || FINAL.includes(status)) return undefined
+    const timer = setInterval(() => {
+      if (document.visibilityState === 'visible') reload()
+    }, POLL_MS)
+    return () => clearInterval(timer)
+  }, [status, reload])
+
+  if (!order) {
+    if (request.loading) return <div className="tracking-page checkout-container" aria-busy="true" />
+    return <MissingOrder error={request.error} />
+  }
+
+  const view = describeStatus(order)
+  const isPickup = order.fulfilment === 'pickup'
+  const paymentLabel = PAYMENT_LABELS[order.paymentMethod] ?? order.paymentMethod
+  const canCancel = order.status === 'placed' || order.status === 'awaiting_payment'
+  const refund = refundNote(order)
+  const recommended = categories.flatMap((category) => category.products).slice(0, 4)
+  const showReview = order.status === 'completed' && !order.review && !reviewDismissed && Boolean(order.id)
+  const readyIn = minutesUntil(order.estimatedReadyAt)
+
+  const update = (next) => {
+    request.setData(next)
+    refreshPending()
+  }
+
+  const confirmPayment = async () => {
+    const checked = await ordersApi.confirmPayment(order.id, { orderToken })
+    update(checked)
+    if (checked.status === 'awaiting_payment' && checked.payment?.status !== 'processing') {
+      throw new Error('The payment did not go through. Please try again or use another card.')
+    }
+    setPaying(false)
+  }
+
+  const dismissReview = () => {
+    storage.set(`review-dismissed-${order.id}`, true)
+    setReviewDismissed(true)
+  }
 
   return (
     <div className="tracking-page">
-      <Breadcrumb
-        items={[{ label: 'Home', href: '#' }, { label: 'Tracking' }, { label: `Order#${order.id}` }]}
-      />
+      <Breadcrumb items={[{ label: 'Home', href: '#' }, { label: 'Tracking' }, { label: `Order #${order.number}` }]} />
 
       <div className="checkout-container">
         <div className="tracking-layout">
           <div className="tracking-main">
-            <StatusCard status={status} />
+            <StatusCard status={view} order={order}>
+              {order.status === 'awaiting_payment' && order.payment && (
+                <div className="status-actions">
+                  <button type="button" className="modal-btn modal-btn-primary" onClick={() => setPaying(true)}>
+                    Pay {formatPrice(order.payment.amount)}
+                  </button>
+                  {order.payment.status === 'processing' && (
+                    <p className="modal-hint text-center">Your bank is still working on the payment…</p>
+                  )}
+                </div>
+              )}
+            </StatusCard>
 
             <div className="tracking-details">
-              <InfoCard title={isPickup ? 'Pickup from' : 'Delivery address'}>{order.fulfilment.value}</InfoCard>
+              <div className="tracking-meta">
+                <span className="status-chip status-chip--primary">Order #{order.number}</span>
+                {readyIn != null && !FINAL.includes(order.status) && order.status !== 'out_for_delivery' && readyIn > 0 && (
+                  <span className="status-chip">Ready in about {readyIn} min</span>
+                )}
+                <span className="status-chip">{paymentLabel}</span>
+                {order.paymentStatus === 'paid' && <span className="status-chip status-chip--success">Paid</span>}
+              </div>
 
-              {showTip && (
-                <TipCard
-                  tip={order.tip ?? null}
-                  payment={tipPayment}
-                  onTipChange={(tip) => updateOrder(order.id, { tip })}
-                  onChangePayment={() => setPaymentOpen(true)}
-                  onHide={() => setTipHidden(true)}
-                />
+              {refund && <p className="auth-notice">{refund}</p>}
+
+              {isPickup ? (
+                <InfoCard
+                  title="Pickup from"
+                  action={
+                    order.branch?.phone && (
+                      <a className="cart-chip" href={`tel:${order.branch.phone}`}>
+                        <Phone size={14} strokeWidth={1.5} aria-hidden="true" /> Call
+                      </a>
+                    )
+                  }
+                >
+                  {order.branch?.name}
+                </InfoCard>
+              ) : (
+                <InfoCard
+                  title="Delivery address"
+                  action={
+                    order.branch?.phone && (
+                      <a className="cart-chip" href={`tel:${order.branch.phone}`}>
+                        <Phone size={14} strokeWidth={1.5} aria-hidden="true" /> Call {order.branch.name}
+                      </a>
+                    )
+                  }
+                >
+                  {formatAddress(order.address)}
+                  {order.address?.instructions && <span className="block text-muted">“{order.address.instructions}”</span>}
+                </InfoCard>
               )}
 
-              <OrderItemsCard
-                lines={order.lines}
-                rows={tipRows}
-                total={order.total + (order.tip ?? 0)}
-                note={paymentLabel}
-              />
+              {order.notes && <InfoCard title="Your note">{order.notes}</InfoCard>}
+
+              <OrderItemsCard order={order} note={paymentLabel} />
+
+              <OrderTimeline events={order.events} />
+
+              {canCancel && (
+                <button type="button" className="modal-btn modal-btn-soft" onClick={() => setCancelOpen(true)}>
+                  Cancel order
+                </button>
+              )}
+              {['accepted', 'preparing', 'ready', 'out_for_delivery'].includes(order.status) && order.branch?.phone && (
+                <p className="modal-hint text-center">
+                  Need to change something? The bakery has started on it — please{' '}
+                  <a href={`tel:${order.branch.phone}`} className="auth-link">
+                    call {order.branch.name}
+                  </a>
+                  .
+                </p>
+              )}
             </div>
           </div>
 
@@ -261,51 +362,57 @@ const Tracking = ({ orderId }) => {
               </button>
             </div>
 
-            <section className="tracking-products-section">
-              <h2 className="tracking-products-title">You may also love</h2>
-              <div className="tracking-products">
-                {RECOMMENDED_PRODUCT_IDS.map((id) => (
-                  <ProductCard key={id} product={PRODUCTS[id]} />
-                ))}
-              </div>
-            </section>
+            {recommended.length > 0 && (
+              <section className="tracking-products-section">
+                <h2 className="tracking-products-title">You may also love</h2>
+                <div className="tracking-products">
+                  {recommended.map((product) => (
+                    <ProductCard key={product.id} product={product} />
+                  ))}
+                </div>
+              </section>
+            )}
 
             <AppPromoCard />
           </div>
         </div>
       </div>
 
-      <button
-        type="button"
-        className="support-chat"
-        aria-label="Chat with support"
-        onClick={() => setHelpScreen('home')}
-      >
-        <MessageSquare strokeWidth={1.5} />
-        <span className="support-chat-badge" aria-hidden="true">
-          1
-        </span>
-      </button>
-
-      {helpScreen && (
-        <HelpCenter initialScreen={helpScreen} onClose={() => setHelpScreen(null)} />
+      {signedIn && (
+        <button type="button" className="support-chat" aria-label="Chat with support" onClick={() => setHelpScreen('chat')}>
+          <MessageSquare strokeWidth={1.5} />
+        </button>
       )}
 
-      {paymentOpen && (
-        <PaymentPicker
-          value={tipPayment}
-          onChange={(payment) => updateOrder(order.id, { tipPayment: payment })}
-          onClose={() => setPaymentOpen(false)}
+      {helpScreen && <HelpCenter initialScreen={helpScreen} onClose={() => setHelpScreen(null)} />}
+
+      {paying && order.payment && (
+        <StripePaymentModal
+          payment={order.payment}
+          title={`Pay for order #${order.number}`}
+          onPaid={confirmPayment}
+          onClose={() => setPaying(false)}
         />
       )}
 
-      {stageId === 'delivered' && !order.feedback && (
+      {cancelOpen && (
+        <CancelModal
+          order={order}
+          onCancel={async () => {
+            update(await ordersApi.cancel(order.id, { orderToken }))
+            setCancelOpen(false)
+          }}
+          onClose={() => setCancelOpen(false)}
+        />
+      )}
+
+      {showReview && (
         <OrderDeliveredModal
-          title={status.title}
-          lines={order.lines}
-          total={order.total + (order.tip ?? 0)}
+          order={order}
+          title={view.title}
           note={paymentLabel}
-          onClose={(feedback) => updateOrder(order.id, { feedback })}
+          onRate={async (review) => update(await ordersApi.review(order.id, review, { orderToken }))}
+          onClose={dismissReview}
         />
       )}
     </div>

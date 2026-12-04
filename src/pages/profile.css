@@ -495,3 +495,251 @@
 .withdraw-arrow {
   @apply block size-8 text-primary;
 }
+
+/* ===================================================================
+   API-driven additions: loading, orders tabs, inbox, saved cards,
+   scratch cards, support requests.
+   =================================================================== */
+
+.profile-narrow {
+  @apply max-w-[720px];
+}
+
+.profile-loading {
+  @apply w-8 h-8 my-16 mx-auto rounded-full border-[3px] border-primary/20 border-t-primary animate-spin;
+}
+
+.profile-badge {
+  @apply inline-flex items-center justify-center min-w-[20px] h-5 ml-2 px-[6px] rounded-full bg-primary
+         text-[11px] leading-none font-bold text-white;
+}
+
+.profile-card-icon {
+  @apply block size-8 shrink-0 text-primary;
+}
+
+.profile-list-amount--credit {
+  @apply text-green-700 font-medium;
+}
+
+.profile-list-points--spent {
+  @apply text-muted;
+}
+
+.profile-note {
+  @apply flex items-start gap-2 mt-6 text-[14px] leading-normal text-muted;
+}
+
+.profile-note svg {
+  @apply block size-4 mt-[3px] shrink-0;
+}
+
+/* Order cards from the API carry a small photo. */
+.profile-order-thumb {
+  @apply block size-12 shrink-0 rounded-[12px] object-cover;
+}
+
+.profile-order-copy {
+  @apply flex flex-col gap-1 flex-1 min-w-0;
+}
+
+/* ---------- Orders tabs and detail ---------- */
+
+.profile-tabs {
+  @apply flex gap-1 self-start p-1 rounded-full bg-surface;
+}
+
+.profile-tab {
+  @apply h-9 px-4 rounded-full bg-transparent border-0 text-[14px] leading-normal font-medium text-muted
+         cursor-pointer transition-colors hover:text-dark-900;
+}
+
+.profile-tab[aria-selected='true'] {
+  @apply bg-white text-primary shadow-[0_2px_10px_rgba(0,0,0,0.08)];
+}
+
+.profile-detail-wrap {
+  @apply w-full lg:w-auto scroll-mt-24;
+}
+
+.profile-detail .status-actions,
+.profile-detail .rating-card {
+  @apply w-full;
+}
+
+/* ---------- Streak ---------- */
+
+.profile-streak {
+  @apply flex items-center gap-[14px] p-[14px] rounded-[20px] bg-linear-to-r from-[#FFF4E5] to-white
+         border border-[#FFE2BC];
+}
+
+.profile-streak-icon {
+  @apply block size-10 shrink-0 text-[#F28C28];
+}
+
+/* ---------- Inbox ---------- */
+
+.inbox {
+  @apply flex flex-col gap-8;
+}
+
+.inbox-list {
+  @apply flex flex-col gap-2;
+}
+
+.inbox-item {
+  @apply relative flex items-start gap-3 w-full p-[14px] bg-white border border-line rounded-[20px] text-left
+         cursor-pointer transition-shadow hover:shadow-[0_4px_20px_rgba(85,76,241,0.12)];
+}
+
+.inbox-item--unread {
+  @apply bg-primary-light/50 border-primary/20;
+}
+
+.inbox-icon {
+  @apply flex items-center justify-center size-10 shrink-0 rounded-full bg-primary-light text-primary;
+}
+
+.inbox-icon svg {
+  @apply block size-5;
+}
+
+.inbox-icon--promo {
+  @apply bg-amber-50 text-amber-600;
+}
+
+.inbox-icon--security {
+  @apply bg-green-50 text-green-700;
+}
+
+.inbox-copy {
+  @apply flex flex-col gap-1 flex-1 min-w-0;
+}
+
+.inbox-title {
+  @apply text-[16px] leading-normal font-semibold text-dark-900;
+}
+
+.inbox-body {
+  @apply text-[14px] leading-normal text-dark-900/80;
+}
+
+.inbox-time {
+  @apply text-[12px] leading-normal text-muted;
+}
+
+.inbox-dot {
+  @apply absolute top-4 right-4 size-[10px] rounded-full bg-primary;
+}
+
+/* ---------- Saved cards ---------- */
+
+.saved-cards {
+  @apply flex flex-col gap-[10px];
+}
+
+.saved-card {
+  @apply flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-[14px] bg-white rounded-[20px]
+         shadow-[0_4px_15px_rgba(0,0,0,0.1)];
+}
+
+.saved-card--default {
+  @apply ring-2 ring-primary/30;
+}
+
+.saved-card-brand {
+  @apply flex items-center gap-3 min-w-0;
+}
+
+.saved-card-actions {
+  @apply flex items-center gap-4 self-end sm:self-auto;
+}
+
+.saved-card-remove {
+  @apply text-[14px] font-medium text-red-600 hover:text-red-700;
+}
+
+/* ---------- Scratch cards ---------- */
+
+.scratch-grid {
+  @apply grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5;
+}
+
+.scratch-card {
+  @apply flex flex-col items-center gap-3 p-6 rounded-[24px] text-center text-white
+         bg-linear-to-br from-primary to-primary-dark shadow-[0_10px_30px_rgba(85,76,241,0.3)];
+}
+
+.scratch-card .profile-primary-btn {
+  @apply bg-white text-primary hover:bg-primary-light;
+}
+
+.scratch-card .modal-error {
+  @apply text-white;
+}
+
+.scratch-card--revealed {
+  @apply bg-none bg-white text-dark-900 border border-line shadow-[0_4px_15px_rgba(0,0,0,0.08)];
+}
+
+.scratch-card--just {
+  animation: scratch-pop 0.5s ease-out;
+}
+
+@keyframes scratch-pop {
+  0% { transform: scale(0.92); opacity: 0.4; }
+  60% { transform: scale(1.04); opacity: 1; }
+  100% { transform: scale(1); }
+}
+
+.scratch-card-icon {
+  @apply flex items-center justify-center size-14 rounded-full bg-white/20;
+}
+
+.scratch-card--revealed .scratch-card-icon {
+  @apply bg-primary-light text-primary;
+}
+
+.scratch-card-icon svg {
+  @apply block size-7;
+}
+
+.scratch-card-title {
+  @apply text-[18px] leading-normal font-semibold;
+}
+
+.scratch-card-text {
+  @apply text-[14px] leading-normal opacity-80;
+}
+
+/* ---------- Support requests ---------- */
+
+.ticket-row {
+  @apply w-full bg-transparent border-x-0 border-b-0 text-left cursor-pointer hover:bg-surface/60;
+}
+
+.ticket-row:first-child {
+  @apply border-t-0;
+}
+
+.ticket-thread {
+  @apply flex flex-col gap-4;
+}
+
+.ticket-message {
+  @apply flex flex-col gap-2 self-end max-w-[90%] px-[14px] py-[10px] rounded-[16px] rounded-br-[4px]
+         bg-primary text-[14px] leading-[22px] text-white;
+}
+
+.ticket-message--reply {
+  @apply self-start rounded-br-[16px] rounded-bl-[4px] bg-surface text-dark-900;
+}
+
+.ticket-message-meta {
+  @apply text-[12px] opacity-75;
+}
+
+.ticket-image {
+  @apply block max-h-60 rounded-[12px] object-cover;
+}

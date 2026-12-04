@@ -1,4 +1,3 @@
-import React from 'react'
 
 // Raster artwork exported from Figma lives in src/assets/modals/<name>.png
 // (illustrations) or src/assets/products/<name>.png (product photos).

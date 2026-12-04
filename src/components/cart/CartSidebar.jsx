@@ -1,14 +1,22 @@
-import React, { useId } from 'react'
+import { useId } from 'react'
 import { createPortal } from 'react-dom'
-import { Minus } from 'lucide-react'
+import { AlertCircle, Croissant, Minus } from 'lucide-react'
 import { IconButton } from '../modals/Modal'
 import ModalImage from '../modals/ModalImage'
+import ProductImage from '../ProductImage'
 import PromoCode from './PromoCode'
+import BasketErrors from './BasketErrors'
+import { useCheckoutBlock } from '../../hooks/useCheckoutBlock'
+import { PriceRows, WalletRows } from '../checkout/OrderParts'
+import { lineChoices, priceRows } from '../../lib/orderTotals'
 import { useDialog } from '../../hooks/useDialog'
-import { checkoutPath } from '../../hooks/useHashRoute'
-import { useCart } from '../../context/cart'
+import { checkoutPath, productPath } from '../../hooks/useHashRoute'
+import { MAX_QUANTITY, describeChoices, estimateLine, lineKey, useCart } from '../../context/cart'
 import { useFulfilment } from '../../context/location'
-import { PRODUCTS, SUGGESTED_PRODUCT_IDS, VAT_RATE, formatPrice } from '../../data/products'
+import { useMenu, needsOptions } from '../../context/menu'
+import { useConfig } from '../../context/config'
+import { formatPrice } from '../../lib/format'
+import { branchStatusText } from '../../lib/branch'
 import panelCloseIcon from '../../assets/cart/panel-close.svg'
 import deleteIcon from '../../assets/cart/delete.svg'
 import plusSmallIcon from '../../assets/cart/plus-small.svg'
@@ -19,13 +27,12 @@ import arrowRightWhiteIcon from '../../assets/cart/arrow-right-white.svg'
 import arrowRightPrimaryIcon from '../../assets/cart/arrow-right-primary.svg'
 
 const scrollToMenu = () =>
-  requestAnimationFrame(() =>
-    document.getElementById('menu')?.scrollIntoView({ behavior: 'smooth' }),
-  )
+  requestAnimationFrame(() => document.getElementById('menu')?.scrollIntoView({ behavior: 'smooth' }))
 
 const FulfilmentRow = () => {
   const { closeCart } = useCart()
-  const { type, label, value, openLocationPicker } = useFulfilment()
+  const { config } = useConfig()
+  const { type, label, value, branch, openLocationPicker } = useFulfilment()
 
   const change = () => {
     closeCart()
@@ -35,13 +42,16 @@ const FulfilmentRow = () => {
   return (
     <div className="cart-fulfilment">
       <div className="cart-fulfilment-info">
-        <ModalImage
-          name={type === 'pickup' ? 'pickup-shop' : 'delivery-scooter'}
-          className="cart-fulfilment-icon"
-        />
+        <ModalImage name={type === 'pickup' ? 'pickup-shop' : 'delivery-scooter'} className="cart-fulfilment-icon" />
         <div className="cart-fulfilment-text">
           <p className="cart-fulfilment-label">{label}</p>
           <p className="cart-fulfilment-value">{value}</p>
+          {branch && type === 'delivery' && (
+            <p className="cart-fulfilment-branch">
+              From {branch.name}
+              {branch.status !== 'open' && ` · ${branchStatusText(branch, config.timezone)}`}
+            </p>
+          )}
         </div>
       </div>
 
@@ -52,46 +62,56 @@ const FulfilmentRow = () => {
   )
 }
 
-const CartItem = ({ line }) => {
-  const { addItem, removeOne } = useCart()
-  const { product, qty, unitPrice, qtyForOffer } = line
+// `line` is the server's priced line when there is a quote; otherwise the
+// menu price is shown until a branch is chosen.
+const CartItem = ({ item, line, errors }) => {
+  const { setQuantity } = useCart()
+  const { getProduct } = useMenu()
+  const product = getProduct(item.productId)
+  const key = lineKey(item)
+  const name = line?.productName ?? product?.name ?? 'Item'
+  const choices = line ? lineChoices(line) : describeChoices(product, item)
+  const unavailable = errors?.length > 0
 
   return (
-    <div className="cart-item">
+    <div className={`cart-item ${unavailable ? 'cart-item--error' : ''}`}>
       <div className="cart-item-main">
-        <ModalImage name={product.image} className="cart-item-image" />
+        <ProductImage src={product?.photoThumbUrl} className="cart-item-image" />
 
         <div className="cart-item-info">
-          <p className="cart-item-name">{product.name}</p>
+          <a href={productPath(item.productId)} className="cart-item-name">
+            {name}
+          </a>
+          {choices && <p className="cart-item-choices">{choices}</p>}
+          {item.note && <p className="cart-item-choices">“{item.note}”</p>}
 
           <div className="cart-item-row">
             <div className="cart-item-prices">
-              <span className="cart-item-price">{formatPrice(unitPrice)}</span>
-              {product.originalPrice && (
-                <s className="cart-item-original">{formatPrice(product.originalPrice)}</s>
+              <span className="cart-item-price">
+                {formatPrice(line ? line.lineTotal : estimateLine(product, item))}
+              </span>
+              {line?.compareAtUnitPrice != null && (
+                <s className="cart-item-original">{formatPrice(line.compareAtUnitPrice * line.quantity)}</s>
               )}
-              {product.discountLabel && <span className="cart-badge">{product.discountLabel}</span>}
+              {line?.discount > 0 && <span className="cart-badge">-{formatPrice(line.discount)}</span>}
             </div>
 
             <div className="cart-stepper">
               <button
                 type="button"
-                aria-label={qty === 1 ? `Remove ${product.name}` : `Decrease ${product.name}`}
-                onClick={() => removeOne(product.id)}
+                aria-label={item.quantity === 1 ? `Remove ${name}` : `Decrease ${name}`}
+                onClick={() => setQuantity(key, item.quantity - 1)}
               >
-                {qty === 1 ? (
-                  <img src={deleteIcon} alt="" />
-                ) : (
-                  <Minus size={18} strokeWidth={1.5} color="#111111" />
-                )}
+                {item.quantity === 1 ? <img src={deleteIcon} alt="" /> : <Minus size={18} strokeWidth={1.5} color="#111111" />}
               </button>
               <span className="cart-stepper-count" aria-live="polite">
-                {qty}
+                {item.quantity}
               </span>
               <button
                 type="button"
-                aria-label={`Increase ${product.name}`}
-                onClick={() => addItem(product.id)}
+                aria-label={`Increase ${name}`}
+                disabled={item.quantity >= MAX_QUANTITY}
+                onClick={() => setQuantity(key, item.quantity + 1)}
               >
                 <img src={plusSmallIcon} alt="" />
               </button>
@@ -100,37 +120,46 @@ const CartItem = ({ line }) => {
         </div>
       </div>
 
-      {qtyForOffer > 0 && (
+      {line?.nextTier && (
         <p className="cart-item-offer">
-          Add {qtyForOffer} more to <span>get {product.bulkOffer.percentOff}% off</span>
+          Add {line.nextTier.addQuantity} more to <span>get {Number(line.nextTier.percentOff)}% off</span>
         </p>
       )}
+
+      {errors?.map((message) => (
+        <p key={message} className="cart-item-error" role="alert">
+          <AlertCircle strokeWidth={1.5} aria-hidden="true" />
+          {message}
+          <button type="button" className="auth-link" onClick={() => setQuantity(key, 0)}>
+            Remove
+          </button>
+        </p>
+      ))}
     </div>
   )
 }
 
 const Suggestions = () => {
-  const { items, addItem } = useCart()
-  const suggestions = SUGGESTED_PRODUCT_IDS.filter(
-    (id) => !items.some((item) => item.productId === id),
-  ).map((id) => PRODUCTS[id])
+  const { quote, addItem } = useCart()
+  const { getProduct } = useMenu()
+  const suggestions = quote?.suggestions ?? []
 
   if (suggestions.length === 0) return null
+
+  const add = (suggestion) => {
+    if (needsOptions(getProduct(suggestion.id))) window.location.assign(productPath(suggestion.id))
+    else addItem({ productId: suggestion.id })
+  }
 
   return (
     <div className="cart-suggestions">
       <h3 className="cart-subtitle">Frequently bought together</h3>
-      {suggestions.map((product) => (
-        <div key={product.id} className="cart-suggestion">
-          <ModalImage name={product.image} className="cart-suggestion-image" />
-          <span className="cart-suggestion-name">{product.name}</span>
-          <span className="cart-suggestion-price">+{formatPrice(product.price)}</span>
-          <button
-            type="button"
-            className="cart-round-btn"
-            aria-label={`Add ${product.name}`}
-            onClick={() => addItem(product.id)}
-          >
+      {suggestions.map((suggestion) => (
+        <div key={suggestion.id} className="cart-suggestion">
+          <ProductImage src={suggestion.photoThumbUrl ?? suggestion.photoUrl} className="cart-suggestion-image" />
+          <span className="cart-suggestion-name">{suggestion.name}</span>
+          <span className="cart-suggestion-price">+{formatPrice(suggestion.price)}</span>
+          <button type="button" className="cart-round-btn" aria-label={`Add ${suggestion.name}`} onClick={() => add(suggestion)}>
             <img src={plusRoundIcon} alt="" />
           </button>
         </div>
@@ -140,7 +169,8 @@ const Suggestions = () => {
 }
 
 const CartContents = ({ onBrowse }) => {
-  const { lines, subtotal, promo, promoDiscount, vat, total, savings, closeCart } = useCart()
+  const { items, quote, lineErrors, closeCart } = useCart()
+  const blocked = useCheckoutBlock()
 
   const handleCheckout = () => {
     closeCart()
@@ -153,9 +183,11 @@ const CartContents = ({ onBrowse }) => {
         <div className="cart-section">
           <FulfilmentRow />
 
+          <BasketErrors />
+
           <div className="cart-items">
-            {lines.map((line) => (
-              <CartItem key={line.product.id} line={line} />
+            {items.map((item, index) => (
+              <CartItem key={lineKey(item)} item={item} line={quote?.items?.[index]} errors={lineErrors[index]} />
             ))}
             <button type="button" className="cart-add-more" onClick={onBrowse}>
               <img src={plusIcon} alt="" />
@@ -169,29 +201,32 @@ const CartContents = ({ onBrowse }) => {
         <hr className="cart-divider" />
 
         <div className="cart-summary">
-          <div className="cart-summary-row">
-            <span>Subtotal</span>
-            <span>{formatPrice(subtotal)}</span>
-          </div>
-          {promo && (
-            <div className="cart-summary-row">
-              <span>Promo ({promo.code})</span>
-              <span>-{formatPrice(promoDiscount)}</span>
-            </div>
+          {quote ? (
+            <PriceRows rows={priceRows(quote)} />
+          ) : (
+            <p className="modal-hint">Your total appears once the bakery has priced your basket.</p>
           )}
-          <div className="cart-summary-row">
-            <span>VAT</span>
-            <span>
-              {formatPrice(vat)} ({VAT_RATE * 100}%)
-            </span>
-          </div>
+
+          {quote?.fulfilment === 'delivery' && quote.minimumOrder > quote.subtotal && (
+            <p className="cart-item-offer">
+              Add {formatPrice(quote.minimumOrder - quote.subtotal)} more to reach the{' '}
+              <span>{formatPrice(quote.minimumOrder)} delivery minimum</span>
+            </p>
+          )}
 
           <PromoCode />
 
-          {savings > 0 && (
+          {quote?.discount > 0 && (
             <p className="cart-savings">
               <img src={discountIcon} alt="" />
-              You’ve saved {formatPrice(savings)} with discounts
+              You’ve saved {formatPrice(quote.discount)} with discounts
+            </p>
+          )}
+
+          {quote?.pointsEarned > 0 && (
+            <p className="cart-points">
+              <Croissant strokeWidth={1.5} aria-hidden="true" />
+              Earn {quote.pointsEarned} points when this order is completed
             </p>
           )}
         </div>
@@ -200,12 +235,19 @@ const CartContents = ({ onBrowse }) => {
       <div className="cart-footer">
         <div className="cart-total">
           <span>Total</span>
-          <strong>{formatPrice(total)}</strong>
+          <strong>{quote ? formatPrice(quote.total) : '—'}</strong>
         </div>
-        <button type="button" className="modal-btn modal-btn-primary cart-checkout" onClick={handleCheckout}>
+        <WalletRows totals={quote} />
+        <button
+          type="button"
+          className="modal-btn modal-btn-primary cart-checkout"
+          disabled={Boolean(blocked)}
+          onClick={handleCheckout}
+        >
           Checkout
           <img src={arrowRightWhiteIcon} alt="" />
         </button>
+        {blocked && <p className="modal-hint text-center">{blocked}</p>}
       </div>
     </>
   )
@@ -229,13 +271,14 @@ const CartEmpty = ({ onBrowse }) => (
 )
 
 const CartDrawer = () => {
-  const { lines, count, closeCart } = useCart()
+  const { items, count, closeCart } = useCart()
   const titleId = useId()
   const dialogRef = useDialog(closeCart)
 
   const browseMenu = () => {
     closeCart()
-    scrollToMenu()
+    if (window.location.hash.startsWith('#/')) window.location.assign('#menu')
+    else scrollToMenu()
   }
 
   const handleBackdropMouseDown = (event) => {
@@ -259,11 +302,7 @@ const CartDrawer = () => {
           <IconButton icon={panelCloseIcon} label="Close cart" onClick={closeCart} />
         </div>
 
-        {lines.length === 0 ? (
-          <CartEmpty onBrowse={browseMenu} />
-        ) : (
-          <CartContents onBrowse={browseMenu} />
-        )}
+        {items.length === 0 ? <CartEmpty onBrowse={browseMenu} /> : <CartContents onBrowse={browseMenu} />}
       </aside>
     </div>,
     document.body,

@@ -1,4 +1,3 @@
-import React from 'react'
 
 // Export these from Figma (node 1:837) into src/assets/app-promo/ — until a
 // file exists, a placeholder box of the right size is shown in its place:

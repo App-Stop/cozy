@@ -1,56 +1,49 @@
-import React, { useState } from 'react'
+import { useState } from 'react'
 import { useCart } from '../../context/cart'
-import { applyPromoCode } from '../../services/promo'
 
-// Shared by the cart drawer and the checkout order summary.
+// Shared by the cart drawer and the checkout order summary. The code is sent
+// with the quote; the server says whether it applies.
 const PromoCode = () => {
-  const { promo, setPromo } = useCart()
+  const { promoCode, promoError, applyPromoCode, removePromoCode, quote, quoting } = useCart()
   const [code, setCode] = useState('')
-  const [applying, setApplying] = useState(false)
-  const [error, setError] = useState('')
 
-  if (promo) {
+  if (promoCode) {
+    const applied = quote?.promo?.code === promoCode
     return (
       <div className="cart-promo">
         <span className="cart-promo-applied">
-          Code <strong>{promo.code}</strong> applied
+          Code <strong>{promoCode}</strong> {applied ? 'applied' : quoting ? 'checking…' : 'added'}
         </span>
-        <button type="button" className="cart-promo-action" onClick={() => setPromo(null)}>
+        <button type="button" className="cart-promo-action" onClick={removePromoCode}>
           Remove
         </button>
       </div>
     )
   }
 
-  const handleSubmit = async (event) => {
-    event.preventDefault()
-    setApplying(true)
-    setError('')
-    try {
-      setPromo(await applyPromoCode(code))
-      setCode('')
-    } catch {
-      setError('That promo code isn’t valid.')
-    } finally {
-      setApplying(false)
-    }
-  }
-
   return (
     <div>
-      <form className="cart-promo" onSubmit={handleSubmit}>
+      <form
+        className="cart-promo"
+        onSubmit={(event) => {
+          event.preventDefault()
+          applyPromoCode(code)
+          setCode('')
+        }}
+      >
         <input
           className="cart-promo-input"
           placeholder="Enter promo code"
           aria-label="Promo code"
+          maxLength={32}
           value={code}
           onChange={(event) => setCode(event.target.value)}
         />
-        <button type="submit" className="cart-promo-action" disabled={!code.trim() || applying}>
-          {applying ? 'Applying…' : 'Apply'}
+        <button type="submit" className="cart-promo-action" disabled={!code.trim()}>
+          Apply
         </button>
       </form>
-      {error && <p className="modal-error">{error}</p>}
+      {promoError && <p className="modal-error">{promoError}</p>}
     </div>
   )
 }

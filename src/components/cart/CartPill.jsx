@@ -1,4 +1,3 @@
-import React from 'react'
 import { useCart } from '../../context/cart'
 import basketIcon from '../../assets/cart/basket.svg'
 

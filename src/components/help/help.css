@@ -383,3 +383,93 @@
 .help-chat-send svg {
   @apply block size-5;
 }
+
+/* ---------- API-driven additions ---------- */
+
+.help-hint {
+  @apply text-[12px] leading-normal text-muted;
+}
+
+.help-footer-contact {
+  @apply text-[14px] leading-normal text-muted text-center;
+}
+
+.help-footer-contact a {
+  @apply text-primary no-underline hover:underline;
+}
+
+/* The live chat: one scrolling log of both sides. */
+.help-chat {
+  @apply justify-between gap-0 overflow-hidden pt-0;
+}
+
+.help-chat-log {
+  @apply flex flex-1 min-h-0 flex-col gap-3 overflow-y-auto overscroll-contain px-5 sm:px-[30px] pt-[30px] pb-4;
+}
+
+.help-chat-msg {
+  @apply flex flex-col items-start gap-[6px] max-w-[85%] sm:max-w-[75%];
+}
+
+.help-chat-msg--customer {
+  @apply self-end items-end;
+}
+
+.help-chat-msg .help-chat-bubble,
+.help-chat-msg .help-chat-sent {
+  @apply whitespace-pre-wrap break-words;
+}
+
+.help-chat-image {
+  @apply block max-w-full max-h-56 rounded-[10px] object-cover;
+}
+
+.help-chat-typing {
+  @apply flex items-center gap-1 h-[42px];
+}
+
+.help-chat-typing span {
+  @apply block size-[6px] rounded-full bg-muted animate-bounce;
+}
+
+.help-chat-typing span:nth-child(2) {
+  animation-delay: 0.15s;
+}
+
+.help-chat-typing span:nth-child(3) {
+  animation-delay: 0.3s;
+}
+
+.help-chat-attachment {
+  @apply flex items-center justify-between gap-2 mx-5 sm:mx-[30px] mt-2 px-3 py-2 rounded-[10px] bg-surface
+         text-[12px] leading-normal text-dark-900;
+}
+
+.help-chat-attachment span {
+  @apply truncate;
+}
+
+.help-chat-attachment button {
+  @apply flex p-0 bg-transparent border-0 cursor-pointer text-muted hover:text-dark-900;
+}
+
+.help-chat-attachment svg {
+  @apply block size-4;
+}
+
+.help-chat-compose {
+  @apply mx-5 sm:mx-[30px] my-5 sm:my-[30px];
+}
+
+.help-chat-attach {
+  @apply flex items-center justify-center size-9 shrink-0 rounded-full bg-transparent border-0 text-muted
+         cursor-pointer hover:text-primary transition-colors;
+}
+
+.help-chat-attach svg {
+  @apply block size-5;
+}
+
+.help-points-view {
+  @apply flex items-center no-underline;
+}

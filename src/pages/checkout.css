@@ -773,3 +773,110 @@
     animation-delay: 4.99s;
   }
 }
+
+/* ===================================================================
+   API-driven additions
+   =================================================================== */
+
+.checkout-card--error {
+  @apply ring-2 ring-red-500/40;
+}
+
+.checkout-signin,
+.checkout-verify {
+  @apply flex flex-wrap items-center gap-3 text-[14px] leading-normal text-dark-900;
+}
+
+.checkout-signin > svg,
+.checkout-verify > svg {
+  @apply block size-6 shrink-0 text-primary;
+}
+
+.checkout-signin > p,
+.checkout-verify > p {
+  @apply flex-1 min-w-[200px];
+}
+
+.checkout-signin-actions {
+  @apply grid grid-cols-1 sm:grid-cols-2 gap-[10px] w-full;
+}
+
+.checkout-account {
+  @apply flex flex-col gap-1;
+}
+
+.checkout-account-name {
+  @apply text-[16px] leading-normal font-semibold text-dark-900;
+}
+
+.checkout-account-email {
+  @apply text-[14px] leading-normal text-muted break-all;
+}
+
+.order-card-head {
+  @apply flex items-center justify-between gap-3;
+}
+
+.order-row--line {
+  @apply items-start;
+}
+
+.order-row-detail {
+  @apply block text-[12px] leading-normal text-muted;
+}
+
+.order-row--saving {
+  @apply text-green-700;
+}
+
+.order-row--muted {
+  @apply text-muted;
+}
+
+/* ---------- Tracking ---------- */
+
+.status-actions {
+  @apply flex flex-col sm:flex-row gap-[10px] w-full;
+}
+
+.status-actions > * {
+  @apply sm:flex-1 no-underline;
+}
+
+.tracking-meta {
+  @apply flex flex-wrap items-center justify-center gap-2;
+}
+
+.map-status-link {
+  @apply text-[14px] font-semibold text-primary no-underline hover:underline;
+}
+
+.timeline {
+  @apply relative flex flex-col gap-4 m-0 p-0 list-none;
+}
+
+.timeline-step {
+  @apply relative grid grid-cols-[16px_1fr_auto] items-center gap-3 text-[14px] leading-normal text-muted;
+}
+
+/* The line joining one dot to the next. */
+.timeline-step:not(:last-child)::after {
+  content: '';
+  @apply absolute left-[7px] top-[18px] h-[calc(100%+2px)] w-[2px] bg-primary/25;
+}
+
+.timeline-dot {
+  @apply block size-4 rounded-full border-2 border-primary bg-white;
+}
+
+.timeline-step--current {
+  @apply text-dark-900 font-semibold;
+}
+
+.timeline-step--current .timeline-dot {
+  @apply bg-primary shadow-[0_0_0_4px_rgba(85,76,241,0.2)];
+}
+
+.timeline-time {
+  @apply text-[12px] text-muted font-normal;
+}

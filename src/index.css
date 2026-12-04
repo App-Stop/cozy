@@ -1312,3 +1312,296 @@ body {
 .address-card-option {
   @apply flex-1;
 }
+
+/* ===================================================================
+   API-driven additions: banners, language picker, bell, auth, chips,
+   option pickers, branch details, Stripe and timeline.
+   =================================================================== */
+
+/* ---------- Site banners (bakery closed, unpaid order) ---------- */
+
+.site-banner {
+  @apply flex items-center justify-center gap-[10px] w-full px-6 py-[10px] bg-primary-light
+         text-[14px] leading-normal font-medium text-primary-dark text-center no-underline;
+}
+
+.site-banner svg {
+  @apply block size-5 shrink-0;
+}
+
+.site-banner--danger {
+  @apply bg-red-50 text-red-700;
+}
+
+.site-banner--link {
+  @apply flex-wrap hover:bg-primary/15 transition-colors;
+}
+
+.site-banner-action {
+  @apply px-3 py-1 rounded-full bg-primary text-white text-[12px] font-semibold;
+}
+
+/* ---------- Language picker and notification bell ---------- */
+
+.navbar-lang-wrap {
+  @apply relative;
+}
+
+.navbar-lang-menu {
+  @apply absolute right-0 top-full z-50 mt-2 min-w-[160px] p-[6px] list-none bg-white rounded-[16px]
+         shadow-[0_10px_40px_rgba(0,0,0,0.15)];
+}
+
+.navbar-lang-option {
+  @apply w-full px-3 py-2 rounded-[10px] bg-transparent border-0 text-left text-[14px] leading-normal
+         text-dark-900 cursor-pointer hover:bg-primary-light transition-colors;
+}
+
+.navbar-lang-option[aria-selected='true'] {
+  @apply font-semibold text-primary;
+}
+
+.navbar-bell {
+  @apply relative flex items-center justify-center shrink-0 text-white no-underline;
+}
+
+.navbar-bell svg {
+  @apply block size-6 lg:size-5 3xl:size-6;
+}
+
+.navbar-bell-badge {
+  @apply absolute -top-2 -right-2 flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded-full
+         bg-white text-[10px] leading-none font-bold text-primary;
+}
+
+/* ---------- Auth ---------- */
+
+.auth-switch {
+  @apply text-[14px] leading-normal text-muted text-center;
+}
+
+.auth-link {
+  @apply inline p-0 bg-transparent border-0 font-semibold text-primary underline-offset-2 cursor-pointer
+         hover:underline;
+}
+
+.auth-notice {
+  @apply px-[14px] py-[10px] rounded-[14px] bg-primary-light text-[14px] leading-normal text-primary-dark;
+}
+
+.otp-boxes--long {
+  @apply gap-2;
+}
+
+/* ---------- Form parts ---------- */
+
+.modal-field--error {
+  @apply ring-2 ring-red-500/50;
+}
+
+.modal-field-row {
+  @apply flex items-center gap-2;
+}
+
+.modal-field-toggle {
+  @apply flex shrink-0 p-0 bg-transparent border-0 text-muted cursor-pointer hover:text-primary;
+}
+
+.modal-field-toggle svg {
+  @apply block size-5;
+}
+
+.modal-field-textarea {
+  @apply resize-none;
+}
+
+.modal-error--block {
+  @apply m-0 px-[14px] py-[10px] rounded-[14px] bg-red-50 text-[14px] text-red-700;
+}
+
+.modal-btn-danger {
+  @apply bg-red-600 text-white enabled:hover:bg-red-700;
+}
+
+.field-pair {
+  @apply grid grid-cols-1 sm:grid-cols-2 gap-[10px];
+}
+
+/* Choice chips: address labels, sizes, top-up amounts. */
+.chip-group {
+  @apply flex flex-wrap gap-[10px];
+}
+
+.chip {
+  @apply flex items-center gap-2 h-10 px-4 rounded-full bg-white border border-line-strong
+         text-[14px] leading-normal font-medium text-dark-900 cursor-pointer transition-colors
+         hover:border-primary disabled:opacity-50 disabled:cursor-not-allowed;
+}
+
+.chip[aria-checked='true'],
+.chip[aria-pressed='true'] {
+  @apply bg-primary-light border-primary text-primary;
+}
+
+.chip--price {
+  @apply h-auto py-2 flex-col items-start gap-0 rounded-[16px];
+}
+
+.chip-price {
+  @apply flex items-center gap-1 text-[12px] font-normal text-muted;
+}
+
+.chip-price s {
+  @apply text-subtle;
+}
+
+.status-chip {
+  @apply inline-flex items-center shrink-0 px-[10px] py-1 rounded-full bg-surface
+         text-[12px] leading-normal font-medium text-dark-900 whitespace-nowrap;
+}
+
+.status-chip--primary {
+  @apply bg-primary-light text-primary;
+}
+
+.status-chip--success {
+  @apply bg-green-50 text-green-700;
+}
+
+.status-chip--warning {
+  @apply bg-amber-50 text-amber-700;
+}
+
+.status-chip--danger {
+  @apply bg-red-50 text-red-700;
+}
+
+.danger-note {
+  @apply px-[14px] py-[10px] rounded-[14px] bg-red-50 text-[14px] leading-normal text-red-700;
+}
+
+.check-row {
+  @apply flex items-start gap-[10px] text-[14px] leading-normal text-dark-900 cursor-pointer;
+}
+
+.check-row input {
+  @apply mt-[3px] size-4 shrink-0 accent-primary;
+}
+
+.footer-link-btn {
+  @apply p-0 bg-transparent border-0 text-left text-inherit cursor-pointer hover:text-primary transition-colors;
+}
+
+/* ---------- Branch status and details ---------- */
+
+.branch-status {
+  @apply inline-flex items-center gap-[6px] text-[12px] leading-normal font-medium;
+}
+
+.branch-status::before {
+  content: '';
+  @apply block size-2 rounded-full bg-current;
+}
+
+.branch-status--open {
+  @apply text-green-700;
+}
+
+.branch-status--closed {
+  @apply text-red-600;
+}
+
+.branch-status--paused {
+  @apply text-amber-700;
+}
+
+.branch-details {
+  @apply flex flex-col gap-2 px-[14px] py-3 rounded-[20px] bg-surface;
+}
+
+.branch-details-row {
+  @apply flex items-center gap-2 text-[14px] leading-normal text-dark-900 no-underline;
+}
+
+.branch-details-row svg {
+  @apply block size-4 shrink-0 text-muted;
+}
+
+.branch-details-link {
+  @apply text-primary hover:underline;
+}
+
+/* ---------- Menu states ---------- */
+
+.menu-section-description {
+  @apply text-[14px] leading-normal text-muted;
+}
+
+.menu-search-head {
+  @apply flex flex-wrap items-center justify-between gap-3;
+}
+
+.menu-search-count {
+  @apply text-[16px] leading-normal font-medium text-dark-900;
+}
+
+.menu-state {
+  @apply flex flex-col items-center gap-4 py-16 text-center;
+}
+
+.product-card--skeleton {
+  @apply min-h-[320px] bg-surface animate-pulse shadow-none;
+}
+
+.product-card-compare {
+  @apply ml-1 text-[12px] font-normal text-subtle line-through;
+}
+
+.product-image-placeholder {
+  @apply bg-linear-to-br from-primary-light to-white border-0;
+}
+
+/* ---------- Cart additions ---------- */
+
+.cart-alert {
+  @apply flex flex-col gap-1 px-[14px] py-[10px] rounded-[14px] bg-amber-50 text-[14px] leading-normal text-amber-800;
+}
+
+.cart-fulfilment-branch {
+  @apply text-[12px] leading-normal text-muted truncate;
+}
+
+.cart-item--error {
+  @apply ring-2 ring-red-500/40 rounded-[20px];
+}
+
+.cart-item-choices {
+  @apply text-[12px] leading-normal text-muted;
+}
+
+.cart-item-error {
+  @apply text-[12px] leading-normal font-medium text-red-600;
+}
+
+.cart-points {
+  @apply flex items-center gap-2 px-[14px] py-[10px] rounded-[14px] bg-primary-light
+         text-[14px] leading-normal font-medium text-primary;
+}
+
+.cart-points svg {
+  @apply block size-5 shrink-0;
+}
+
+/* ---------- Stripe ---------- */
+
+.stripe-note {
+  @apply flex items-start gap-2 mb-5 text-[14px] leading-normal text-muted;
+}
+
+.stripe-note svg {
+  @apply block size-4 mt-[3px] shrink-0 text-primary;
+}
+
+.stripe-element {
+  @apply flex flex-col gap-3 p-[14px] mb-5 bg-white rounded-[20px] shadow-[0_4px_15px_rgba(0,0,0,0.1)];
+}

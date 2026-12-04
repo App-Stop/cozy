@@ -187,3 +187,68 @@
 .pd-missing {
   @apply flex flex-col items-start gap-6 py-24;
 }
+
+/* ---------- Options from the menu (sizes, add-on sets, note) ---------- */
+
+.pd-rule {
+  @apply ml-1 px-2 py-[2px] rounded-full bg-surface align-middle text-[12px] leading-normal font-medium text-muted;
+}
+
+.pd-options {
+  @apply flex flex-col gap-2 w-full;
+}
+
+.pd-option {
+  @apply flex items-center gap-3 w-full px-[14px] py-3 bg-white border border-line rounded-[14px] text-left
+         cursor-pointer transition-colors hover:border-primary disabled:opacity-50 disabled:cursor-not-allowed
+         disabled:hover:border-line;
+}
+
+.pd-option[aria-checked='true'] {
+  @apply border-primary bg-primary-light;
+}
+
+.pd-option-box {
+  @apply flex items-center justify-center size-5 shrink-0 rounded-[6px] border-2 border-line-strong bg-white text-white;
+}
+
+.pd-option--radio .pd-option-box {
+  @apply rounded-full;
+}
+
+.pd-option[aria-checked='true'] .pd-option-box {
+  @apply border-primary bg-primary;
+}
+
+.pd-option--radio[aria-checked='true'] .pd-option-box {
+  @apply bg-white shadow-[inset_0_0_0_4px_var(--color-primary)];
+}
+
+.pd-option-box svg {
+  @apply block size-3;
+}
+
+.pd-option-name {
+  @apply flex-1 min-w-0 text-[14px] leading-normal font-medium text-dark-900;
+}
+
+.pd-option-price {
+  @apply shrink-0 text-[14px] leading-normal text-muted;
+}
+
+.pd-note textarea {
+  @apply w-full p-[14px] bg-white border border-line rounded-[14px] outline-none resize-none
+         text-[14px] leading-normal text-dark-900 placeholder:text-muted-light focus:border-primary;
+}
+
+.pd-compare {
+  @apply ml-2 text-[16px] font-normal text-subtle;
+}
+
+.pd-extra-name {
+  @apply max-w-[160px] truncate;
+}
+
+.pd-extra-price {
+  @apply text-[12px] font-normal text-muted;
+}

@@ -1,5 +1,4 @@
 import { createContext, useContext } from 'react'
-import { PRODUCTS, VAT_RATE } from '../data/products'
 
 export const CartContext = createContext(null)
 
@@ -9,37 +8,43 @@ export const useCart = () => {
   return context
 }
 
-const sum = (values) => values.reduce((total, value) => total + value, 0)
+export const MAX_QUANTITY = 20
+export const MAX_LINES = 30
 
-// Derives line prices, discounts and totals from the raw cart items.
-export const summarizeCart = (items, promo) => {
-  const lines = items.map(({ productId, qty }) => {
-    const product = PRODUCTS[productId]
-    const offer = product.bulkOffer
-    const offerApplies = Boolean(offer) && qty >= offer.minQty
-    const unitPrice = offerApplies ? product.price * (1 - offer.percentOff / 100) : product.price
+// Two lines are the same when every choice matches.
+export const lineKey = ({ productId, sizeId, addonOptionIds, note }) =>
+  [productId, sizeId ?? '', [...(addonOptionIds ?? [])].sort().join(','), note ?? ''].join('|')
 
-    return {
-      product,
-      qty,
-      unitPrice,
-      total: unitPrice * qty,
-      savings: ((product.originalPrice ?? product.price) - unitPrice) * qty,
-      qtyForOffer: offer && !offerApplies ? offer.minQty - qty : 0,
-    }
+const findOptions = (product, ids = []) =>
+  (product?.addonSets ?? []).flatMap((set) =>
+    set.options.filter((option) => ids.includes(option.id)).map((option) => ({ ...option, setName: set.name })),
+  )
+
+// "1 lb · Happy Birthday" for a line built from the menu (before a quote).
+export const describeChoices = (product, item) => {
+  const size = product?.sizes?.find((entry) => entry.id === item.sizeId)
+  return [size?.name, ...findOptions(product, item.addonOptionIds).map((option) => option.name)]
+    .filter(Boolean)
+    .join(' · ')
+}
+
+// The menu price of one line, for display only until the server's quote arrives.
+export const estimateLine = (product, item) => {
+  if (!product) return 0
+  const size = product.sizes?.find((entry) => entry.id === item.sizeId)
+  const base = size?.price ?? product.price ?? product.priceFrom ?? 0
+  const extras = findOptions(product, item.addonOptionIds).reduce((sum, option) => sum + option.price, 0)
+  return (base + extras) * item.quantity
+}
+
+// Splits a quote's 422 list into per-line messages and basket-wide ones.
+export const splitBasketErrors = (fieldErrors = []) => {
+  const lines = {}
+  const basket = []
+  fieldErrors.forEach((entry) => {
+    const match = entry.path?.match(/^items\[(\d+)\]/)
+    if (match) (lines[Number(match[1])] ??= []).push(entry.message)
+    else basket.push(entry)
   })
-
-  const subtotal = sum(lines.map((line) => line.total))
-  const promoDiscount = promo ? subtotal * (promo.percentOff / 100) : 0
-  const vat = (subtotal - promoDiscount) * VAT_RATE
-
-  return {
-    lines,
-    count: sum(lines.map((line) => line.qty)),
-    subtotal,
-    promoDiscount,
-    vat,
-    total: subtotal - promoDiscount + vat,
-    savings: sum(lines.map((line) => line.savings)) + promoDiscount,
-  }
+  return { lines, basket }
 }

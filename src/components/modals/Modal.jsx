@@ -1,4 +1,4 @@
-import React, { useId } from 'react'
+import { useId } from 'react'
 import { createPortal } from 'react-dom'
 import ModalImage from './ModalImage'
 import { useDialog } from '../../hooks/useDialog'
