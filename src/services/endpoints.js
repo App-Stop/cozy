@@ -113,6 +113,14 @@ export const ordersApi = {
   list: ({ status = 'all', page: pageNumber = 1, limit = 10 } = {}) =>
     page('/orders', { query: { status, page: pageNumber, limit } }),
   get: (orderId, { orderToken } = {}) => call(`/orders/${orderId}`, orderAccess(orderToken)),
+  // By the number people see, with the email or phone used on the order (a
+  // signed-in customer's own order needs only the number). The contact goes in
+  // the body, never the address. The answer has no `payment` and no `orderToken`.
+  track: ({ orderNumber, email, phone }) =>
+    call('/orders/track', {
+      method: 'POST',
+      body: { orderNumber, ...(email ? { email } : {}), ...(phone ? { phone } : {}) },
+    }),
   confirmPayment: (orderId, { orderToken } = {}) =>
     call(`/orders/${orderId}/confirm-payment`, { method: 'POST', ...orderAccess(orderToken) }),
   cancel: (orderId, { orderToken } = {}) =>
@@ -205,7 +213,7 @@ export const supportApi = {
       method: 'POST',
       body: {
         helpful,
-        comment: comment?.trim() || null,
+        comment: comment?.trim().slice(0, 500) || null,
         ...(getSession() ? {} : { deviceId: deviceId() }),
       },
     }),

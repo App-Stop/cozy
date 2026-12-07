@@ -131,7 +131,7 @@ const Navbar = () => {
   const { label, value, openLocationPicker } = useFulfilment()
   const { user, signedIn, openAuth } = useAuth()
   const { config } = useConfig()
-  const { findOrderByNumber } = useOrders()
+  const { trackOrder } = useOrders()
 
   // Close the mobile menu on Escape, or once the viewport reaches desktop width.
   useEffect(() => {
@@ -159,20 +159,10 @@ const Navbar = () => {
     openAuth(view)
   }
 
-  // Accepts "#1042", "ORDER-1042" or just "1042".
-  const handleTrack = async (input) => {
-    const number = input.replace(/\D/g, '')
-    if (!number) throw new Error('Enter the order number from your email.')
-    const id = await findOrderByNumber(number)
-    if (!id) {
-      throw new Error(
-        signedIn
-          ? `We couldn’t find order #${number} on your account.`
-          : `We couldn’t find order #${number} on this device. Log in to see all your orders.`,
-      )
-    }
+  const handleTrack = async (lookup) => {
+    const order = await trackOrder(lookup)
     setTrackOpen(false)
-    window.location.assign(trackingPath(id))
+    window.location.assign(trackingPath(order.id))
   }
 
   const fulfilmentButton = (
@@ -284,7 +274,7 @@ const Navbar = () => {
         </nav>
       )}
 
-      {trackOpen && <TrackOrderModal onTrack={handleTrack} onClose={() => setTrackOpen(false)} />}
+      {trackOpen && <TrackOrderModal signedIn={signedIn} onTrack={handleTrack} onClose={() => setTrackOpen(false)} />}
     </header>
   )
 }

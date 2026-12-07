@@ -210,11 +210,27 @@ const MissingOrder = ({ error }) => {
 
 // Figma nodes 1:5252 (preparing), 1:5794 (on the way) and 1:6391 (arrived).
 const Tracking = ({ orderId }) => {
-  const { tokenFor, refreshPending } = useOrders()
-  const { signedIn } = useAuth()
+  const { tokenFor, lookupFor, refreshPending } = useOrders()
+  const { signedIn, openAuth } = useAuth()
   const { categories } = useMenu()
   const orderToken = tokenFor(orderId)
-  const request = useRequest(() => ordersApi.get(orderId, { orderToken }), [orderId, orderToken, signedIn])
+  // Opened from "Track your order" with a number and an email or phone.
+  const lookup = orderToken ? null : lookupFor(orderId)
+  const request = useRequest(
+    async () => {
+      if (orderToken || !lookup) return ordersApi.get(orderId, { orderToken })
+      // Signed in: it may be this account's own order, which the id call shows in full.
+      if (signedIn) {
+        try {
+          return await ordersApi.get(orderId)
+        } catch (caught) {
+          if (caught.status !== 404 && caught.status !== 403) throw caught
+        }
+      }
+      return { ...(await ordersApi.track(lookup)), viewOnly: true }
+    },
+    [orderId, orderToken, signedIn, lookup?.orderNumber, lookup?.email ?? '', lookup?.phone ?? ''],
+  )
   const order = request.data
 
   const [helpScreen, setHelpScreen] = useState(null)
@@ -242,10 +258,13 @@ const Tracking = ({ orderId }) => {
   const view = describeStatus(order)
   const isPickup = order.fulfilment === 'pickup'
   const paymentLabel = PAYMENT_LABELS[order.paymentMethod] ?? order.paymentMethod
-  const canCancel = order.status === 'placed' || order.status === 'awaiting_payment'
+  // Looked up by number: where the order is, but paying, cancelling and rating
+  // need the account it was placed with or the browser it was placed in.
+  const viewOnly = Boolean(order.viewOnly)
+  const canCancel = !viewOnly && (order.status === 'placed' || order.status === 'awaiting_payment')
   const refund = refundNote(order)
   const recommended = categories.flatMap((category) => category.products).slice(0, 4)
-  const showReview = order.status === 'completed' && !order.review && !reviewDismissed && Boolean(order.id)
+  const showReview = !viewOnly && order.status === 'completed' && !order.review && !reviewDismissed && Boolean(order.id)
   const readyIn = minutesUntil(order.estimatedReadyAt)
 
   const update = (next) => {
@@ -298,6 +317,23 @@ const Tracking = ({ orderId }) => {
               </div>
 
               {refund && <p className="auth-notice">{refund}</p>}
+
+              {viewOnly && !FINAL.includes(order.status) && (
+                <p className="auth-notice">
+                  {order.status === 'awaiting_payment'
+                    ? 'This order is waiting for its card payment. '
+                    : ''}
+                  To {order.status === 'awaiting_payment' ? 'pay for' : 'cancel or change'} this order, open it on the
+                  device you ordered from
+                  {signedIn ? '.' : ' or '}
+                  {!signedIn && (
+                    <button type="button" className="auth-link" onClick={() => openAuth('login')}>
+                      log in
+                    </button>
+                  )}
+                  {!signedIn && ' to the account you used.'}
+                </p>
+              )}
 
               {isPickup ? (
                 <InfoCard

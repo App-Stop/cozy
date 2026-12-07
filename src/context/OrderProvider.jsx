@@ -2,9 +2,26 @@ import { useCallback, useEffect, useState } from 'react'
 import { OrderContext } from './order'
 import { useAuth } from './auth'
 import { ordersApi } from '../services/endpoints'
-import { storage } from '../services/api'
+import { TENANT, storage } from '../services/api'
 
 const GUEST_ORDERS = 'guest-orders'
+const TRACKED_KEY = `bma:${TENANT}:tracked-orders`
+
+const readTracked = () => {
+  try {
+    return JSON.parse(sessionStorage.getItem(TRACKED_KEY)) ?? {}
+  } catch {
+    return {}
+  }
+}
+
+const writeTracked = (value) => {
+  try {
+    sessionStorage.setItem(TRACKED_KEY, JSON.stringify(value))
+  } catch {
+    // Private mode or storage full: the lookup just lasts until the page reloads.
+  }
+}
 
 // Remembers guest orders' secret tokens (the only way back to an order placed
 // without an account) and the signed-in customer's unpaid card orders, so the
@@ -44,21 +61,32 @@ const OrderProvider = ({ children }) => {
 
   const tokenFor = useCallback((orderId) => guestOrders[orderId]?.token ?? null, [guestOrders])
 
-  // The Track modal takes the number people see (e.g. 1042); the API needs the id.
-  const findOrderByNumber = useCallback(
-    async (number) => {
-      const wanted = Number(number)
-      const guest = Object.entries(guestOrders).find(([, entry]) => entry.number === wanted)
-      if (guest) return guest[0]
-      if (!signedIn) return null
+  // Orders opened with "Track your order": `{ [orderId]: { orderNumber, email?, phone? } }`.
+  // The email or phone stays in this tab only (sessionStorage), never in the address.
+  const [trackedOrders, setTrackedOrders] = useState(() => readTracked())
 
-      for (let page = 1; page <= 5; page += 1) {
-        const { data, pagination } = await ordersApi.list({ status: 'all', page, limit: 100 })
-        const match = data.find((order) => order.number === wanted)
-        if (match) return match.id
-        if (!pagination || page >= pagination.totalPages) break
+  useEffect(() => writeTracked(trackedOrders), [trackedOrders])
+
+  const lookupFor = useCallback((orderId) => trackedOrders[orderId] ?? null, [trackedOrders])
+
+  // The Track modal takes the number people see (e.g. 1042) and the email or
+  // phone used on the order; POST /orders/track answers the order. A guest
+  // order placed in this browser opens with its own token instead (full access).
+  const trackOrder = useCallback(
+    async ({ orderNumber, email, phone }) => {
+      const wanted = Number(orderNumber)
+      const guest = Object.entries(guestOrders).find(([, entry]) => entry.number === wanted)
+      if (guest) return { id: guest[0] }
+
+      const order = await ordersApi.track({ orderNumber: wanted, email, phone })
+      // A signed-in customer's own order is read by id like any other: no lookup to keep.
+      if (email || phone || !signedIn) {
+        setTrackedOrders((list) => ({
+          ...list,
+          [order.id]: { orderNumber: wanted, ...(email ? { email } : {}), ...(phone ? { phone } : {}) },
+        }))
       }
-      return null
+      return order
     },
     [guestOrders, signedIn],
   )
@@ -67,7 +95,8 @@ const OrderProvider = ({ children }) => {
     guestOrders,
     saveGuestOrder,
     tokenFor,
-    findOrderByNumber,
+    lookupFor,
+    trackOrder,
     pendingPayments: signedIn ? pendingPayments : [],
     refreshPending,
   }
