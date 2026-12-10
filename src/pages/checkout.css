@@ -642,7 +642,7 @@
   animation: order-progress 5s linear forwards;
 }
 
-/* Cozy Points */
+/* BakeMyApp Points */
 
 .points-banner {
   @apply flex items-center justify-center gap-[10px] w-full p-[14px] rounded-[20px] bg-primary text-white;

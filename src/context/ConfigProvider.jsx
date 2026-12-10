@@ -6,7 +6,7 @@ import { setCurrencySymbol, setTimeZone } from '../lib/format'
 
 // Used until the first answer (or when the bakery cannot be reached).
 const DEFAULT_CONFIG = {
-  app_name: 'Cozy',
+  app_name: 'BakeMyApp',
   currency_symbol: 'Rs',
   currency_code: 'PKR',
   timezone: 'Asia/Karachi',

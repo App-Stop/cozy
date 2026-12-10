@@ -191,7 +191,7 @@
   @apply text-[16px] leading-[22px] text-muted;
 }
 
-/* ---------- Cozy Points header ---------- */
+/* ---------- BakeMyApp Points header ---------- */
 
 .help-points {
   @apply flex items-center justify-between gap-5;

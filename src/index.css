@@ -416,7 +416,7 @@ body {
 }
 
 .footer-logo {
-  @apply block h-11 w-[72.5px];
+  @apply block h-11 w-auto;
 }
 
 .footer-text {
@@ -541,7 +541,7 @@ body {
 }
 
 .navbar-logo {
-  @apply h-11 w-[72.5px] lg:h-9 lg:w-[59.3px] 3xl:h-11 3xl:w-[72.5px] block;
+  @apply h-11 w-auto lg:h-9 3xl:h-11 block;
 }
 
 .navbar-icon {
